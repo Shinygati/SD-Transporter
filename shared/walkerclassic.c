@@ -9,6 +9,8 @@
 #include "species.h"
 #include "menuicons.h"
 #include "movefacts.h"
+#include "companion_game_names.h"
+#include "companion_lcd.h"
 
 enum { HOME,MENU,RADAR,DOWSE,BATTLE,PACK,TRAINER,SETTINGS,CONNECT,RESULT,PEERS };
 enum { VIEW,SEL,SUB,CHOICE,TARGET,ROUND,TRIES,EMPTY,DEADLINE,RESULT_ID,SOUND,BAT,
@@ -31,7 +33,8 @@ static unsigned radarSound(const uint8_t *ee,int32_t *s,unsigned score,uint32_t 
 }
 /* Item names for the 16-character LCD: a TM/HM name that is too long drops
  * its "TM59 " prefix so the move name stays readable. */
-static const char *lcdItem(unsigned id){
+static const char *lcdItem(unsigned id,int language){
+    if(language)return companionItem(id,language);
     const char *name=itemName(id);
     if(strlen(name)>16 && (name[0]=='T'||name[0]=='H') && name[1]=='M' && name[4]==' ')return name+5;
     return name;
@@ -218,12 +221,52 @@ static void number(const uint8_t *ee,uint8_t *out,uint32_t value,int x,int y,int
     for(unsigned n=0;n<length;n++)raster(ee,out,0x280+(text[n]-'0')*32,x+n*8,y,8,16,0);
 }
 /* Small plain labels only where custom app features have no uploaded label. */
-static void label(uint8_t *out,const char *text,int x,int y){
+static void englishLabel(uint8_t *out,const char *text,int x,int y){
     static const char chars[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-/!?.";
     static const uint8_t glyph[][5]={
       {0,0,0,0,0},{126,9,9,9,126},{127,73,73,73,54},{62,65,65,65,34},{127,65,65,34,28},{127,73,73,73,65},{127,9,9,9,1},{62,65,73,73,122},{127,8,8,8,127},{65,65,127,65,65},{32,64,65,63,1},{127,8,20,34,65},{127,64,64,64,64},{127,2,12,2,127},{127,4,8,16,127},{62,65,65,65,62},{127,9,9,9,6},{62,65,81,33,94},{127,9,25,41,70},{70,73,73,73,49},{1,1,127,1,1},{63,64,64,64,63},{31,32,64,32,31},{63,64,56,64,63},{99,20,8,20,99},{7,8,112,8,7},{97,81,73,69,67},{62,81,73,69,62},{0,66,127,64,0},{98,81,73,73,70},{34,65,73,73,54},{24,20,18,127,16},{39,69,69,69,57},{60,74,73,73,48},{1,113,9,5,3},{54,73,73,73,54},{6,73,73,41,30},{0,54,54,0,0},{8,8,8,8,8},{32,16,8,4,2},{0,0,95,0,0},{2,1,81,9,6},{0,96,96,0,0}};
     for(;*text && x<94;text++,x+=6){char c=*text;if(c>='a'&&c<='z')c-=32;const char *p=strchr(chars,c);unsigned index=p?(unsigned)(p-chars):40;
         for(int j=0;j<7;j++)for(int i=0;i<5;i++)if(glyph[index][i]&(1u<<j))pixel(out,x+i,y+j,3);
+    }
+}
+
+
+static const char *lcdLocal(const char *text,int language){
+    if(language>0 && language<=6)
+        for(unsigned i=0;i<sizeof(lcdText)/sizeof(lcdText[0]);i++)
+            if(strcmp(text,lcdText[i].key)==0)return lcdText[i].translations[language-1];
+    return text;
+}
+
+static const struct LcdGlyph *lcdGlyph(unsigned code){
+    unsigned lo=0,hi=sizeof(lcdGlyphs)/sizeof(lcdGlyphs[0]);
+    while(lo<hi){
+        unsigned mid=lo+(hi-lo)/2;
+        if(lcdGlyphs[mid].code==code)return &lcdGlyphs[mid];
+        if(lcdGlyphs[mid].code<code)lo=mid+1;
+        else hi=mid;
+    }
+    return 0;
+}
+
+static void drawLabel(uint8_t *out,const char *text,int x,int y,int language,int right){
+    if(!language){englishLabel(out,text,x,y);return;}
+    const unsigned char *s=(const unsigned char *)text;
+    while(*s && x<right){
+        unsigned code=*s++;
+        unsigned follows=code<0x80?0:code<0xe0?1:code<0xf0?2:3;
+        if(follows){
+            code&=(1u<<(6-follows))-1;
+            while(follows && (*s&0xc0)==0x80){code=(code<<6)|(*s++&63);follows--;}
+            if(follows)code='?';
+        }
+        const struct LcdGlyph *glyph=lcdGlyph(code);
+        if(!glyph)glyph=lcdGlyph('?');
+        if(x+glyph->width>right)break;
+        for(unsigned row=0;row<8;row++)
+            for(unsigned col=0;col<glyph->width && col<8;col++)
+                if(glyph->rows[row]&(0x80u>>col))pixel(out,x+(int)col,y+(int)row,3);
+        x+=glyph->width;
     }
 }
 
@@ -248,10 +291,10 @@ static int hasArtwork(const uint8_t *ee,unsigned offset,unsigned length){
 }
 
 static void lcdPanel(const uint8_t *ee,uint8_t *out,unsigned address,int y,
-                     int edges,int prompt,unsigned frame,const char *fallback){
+                     int edges,int prompt,unsigned frame,const char *fallback,int language){
     rect(out,0,y,96,16,0);
     if(address && hasArtwork(ee,address,384))drawRaster(ee,out,address,0,y,96,16,0,1);
-    else label(out,fallback,2,y+4);
+    else drawLabel(out,lcdLocal(fallback,language),2,y+4,language,96);
     if(edges&LCD_TOP)rect(out,0,y,96,1,3);
     if(edges&LCD_BOTTOM)rect(out,0,y+15,96,1,3);
     if(edges&LCD_LEFT)rect(out,0,y,1,16,3);
@@ -264,12 +307,12 @@ static void lcdPanel(const uint8_t *ee,uint8_t *out,unsigned address,int y,
 }
 
 static void lcdMessage(const uint8_t *ee,uint8_t *out,int message,int edges,
-                       int prompt,unsigned frame,const char *fallback){
-    lcdPanel(ee,out,LCD_MESSAGES+message*384,48,edges,prompt,frame,fallback);
+                       int prompt,unsigned frame,const char *fallback,int language){
+    lcdPanel(ee,out,LCD_MESSAGES+message*384,48,edges,prompt,frame,fallback,language);
 }
 
 int walkerVisitFrame(const uint8_t *ee,const WalkerVisitReward *reward,
-                     unsigned frame,uint8_t out[6144]){
+                     unsigned frame,uint8_t out[6144],int language){
     enum { ENTER,GREETING,PLAY,PRESENT,REWARD };
     enum { NOTE_ART=0x2470,PRESENT_ART=0x1a90,
            GREETING_MESSAGE=43,ONE_NOTE_MESSAGE=48,PRESENT_MESSAGE=49,RECEIVED_MESSAGE=15 };
@@ -287,7 +330,7 @@ int walkerVisitFrame(const uint8_t *ee,const WalkerVisitReward *reward,
         rect(out,0,32,96,1,3);
         rect(out,0,32,1,16,3);
         rect(out,95,32,1,16,3);
-        lcdMessage(ee,out,GREETING_MESSAGE,LCD_BOTTOM|LCD_SIDES,0,frame,"HELLO!");
+        lcdMessage(ee,out,GREETING_MESSAGE,LCD_BOTTOM|LCD_SIDES,0,frame,"HELLO!",language);
     }else if(phase==PLAY){
         static const unsigned shifts[]={0,1,2,1,0};
         unsigned notes=reward->notes, count=notes>=4?step+1:step/2+1;
@@ -309,11 +352,11 @@ int walkerVisitFrame(const uint8_t *ee,const WalkerVisitReward *reward,
                 rect(out,left+5,y+1,2,1,3);
             }
         }
-        lcdMessage(ee,out,ONE_NOTE_MESSAGE+1-notes,LCD_BOX,0,frame,"THEY PLAYED!");
+        lcdMessage(ee,out,ONE_NOTE_MESSAGE+1-notes,LCD_BOX,0,frame,"THEY PLAYED!",language);
     }else if(phase>=PRESENT){
         raster(ee,out,PRESENT_ART,32,4,32,24,0);
         if(phase==PRESENT){
-            lcdMessage(ee,out,PRESENT_MESSAGE,LCD_BOX,0,frame,"A PRESENT!");
+            lcdMessage(ee,out,PRESENT_MESSAGE,LCD_BOX,0,frame,"A PRESENT!",language);
         }else{
             if(reward->watts){
                 number(ee,out,reward->watts,reward->watts>=10?2:10,32,1);
@@ -324,15 +367,15 @@ int walkerVisitFrame(const uint8_t *ee,const WalkerVisitReward *reward,
             }else{
                 unsigned item=walkerRouteItemId(ee,reward->itemIndex);
                 lcdPanel(ee,out,LCD_ITEM_NAMES+384*reward->itemIndex,32,LCD_TOP|LCD_SIDES,
-                         0,frame,lcdItem(item));
+                         0,frame,lcdItem(item,language),language);
             }
-            lcdMessage(ee,out,RECEIVED_MESSAGE,LCD_BOTTOM|LCD_SIDES,0,frame,"RECEIVED!");
+            lcdMessage(ee,out,RECEIVED_MESSAGE,LCD_BOTTOM|LCD_SIDES,0,frame,"RECEIVED!",language);
         }
     }
     return 1;
 }
 
-static void radarFrame(const uint8_t *ee,const int32_t *s,uint8_t *out,uint32_t ms,unsigned frame){
+static void radarFrame(const uint8_t *ee,const int32_t *s,uint8_t *out,uint32_t ms,unsigned frame,int language){
     static const int patchX[]={8,16,56,64};
     int phase=s[SUB];
     if(phase!=RADAR_ESCAPED)
@@ -346,7 +389,7 @@ static void radarFrame(const uint8_t *ee,const int32_t *s,uint8_t *out,uint32_t 
         if(hasArtwork(ee,address,64))drawRaster(ee,out,address,x,y,16,16,0,1);
         else{
             static const char *const fallback[]={"!","!!","!!!","?"};
-            label(out,fallback[bubble],x,y+4);
+            drawLabel(out,lcdLocal(fallback[bubble],language),x,y+4,language,96);
         }
     }
     if(phase==RADAR_CLOSING){
@@ -354,15 +397,15 @@ static void radarFrame(const uint8_t *ee,const int32_t *s,uint8_t *out,uint32_t 
         if(height>32)height=32;
         rect(out,0,0,96,height,3);rect(out,0,64-height,96,height,3);
     }else if(phase==RADAR_ESCAPED){
-        lcdMessage(ee,out,LCD_RADAR_ESCAPE,LCD_BOX,1,frame,"IT GOT AWAY!");
+        lcdMessage(ee,out,LCD_RADAR_ESCAPE,LCD_BOX,1,frame,"IT GOT AWAY!",language);
     }else if(phase==RADAR_REVEAL){
-        lcdMessage(ee,out,LCD_RADAR_RESPONSE,LCD_BOX,0,frame,"THERE IT IS!");
+        lcdMessage(ee,out,LCD_RADAR_RESPONSE,LCD_BOX,0,frame,"THERE IT IS!",language);
     }else{
-        lcdMessage(ee,out,LCD_RADAR_SEARCH,LCD_BOX,0,frame,"FIND A POKEMON!");
+        lcdMessage(ee,out,LCD_RADAR_SEARCH,LCD_BOX,0,frame,"FIND A POKEMON!",language);
     }
 }
 
-static void dowsingFrame(const uint8_t *ee,const int32_t *s,uint8_t *out,unsigned frame){
+static void dowsingFrame(const uint8_t *ee,const int32_t *s,uint8_t *out,unsigned frame,int language){
     int phase=s[SUB];
     raster(ee,out,WALKER_ROUTE+0xbe,0,0,32,24,0);
     raster(ee,out,LCD_ATTEMPTS,32,0,32,16,0);
@@ -379,29 +422,29 @@ static void dowsingFrame(const uint8_t *ee,const int32_t *s,uint8_t *out,unsigne
         raster(ee,out,LCD_CURSOR_UP+16*(frame&1),16*s[SEL]+4,40,8,8,0);
         /* fall through */
     case DOWSE_REVEAL:
-        lcdMessage(ee,out,LCD_DOWSE_SEARCH,LCD_BOX,0,frame,"DISCOVER AN ITEM!");
+        lcdMessage(ee,out,LCD_DOWSE_SEARCH,LCD_BOX,0,frame,"DISCOVER AN ITEM!",language);
         break;
     case DOWSE_FOUND:{
         raster(ee,out,LCD_TREASURE,16*s[SEL]+4,24,8,8,0);
-        const char *name=lcdItem(walkerRouteItemId(ee,s[CHOICE]));
+        const char *name=lcdItem(walkerRouteItemId(ee,s[CHOICE]),language);
         unsigned address=s[CHOICE]<10?LCD_ITEM_NAMES+384*s[CHOICE]:0;
-        lcdPanel(ee,out,address,32,LCD_TOP|LCD_SIDES,0,frame,name);
-        lcdMessage(ee,out,LCD_FOUND,LCD_BOTTOM|LCD_SIDES,1,frame,"FOUND!");
+        lcdPanel(ee,out,address,32,LCD_TOP|LCD_SIDES,0,frame,name,language);
+        lcdMessage(ee,out,LCD_FOUND,LCD_BOTTOM|LCD_SIDES,1,frame,"FOUND!",language);
         break;
     }
     case DOWSE_EMPTY:
         if(s[TRIES]==0)drawRaster(ee,out,LCD_TREASURE,16*s[TARGET]+4,22,8,8,0,1);
-        lcdMessage(ee,out,LCD_DOWSE_EMPTY,LCD_BOX,1,frame,"NOTHING HERE!");
+        lcdMessage(ee,out,LCD_DOWSE_EMPTY,LCD_BOX,1,frame,"NOTHING HERE!",language);
         break;
     case DOWSE_HINT:{
         int distance=s[SEL]-s[TARGET];
         int near=distance>-2 && distance<2;
-        lcdMessage(ee,out,near?LCD_DOWSE_NEAR:LCD_DOWSE_FAR,LCD_BOX,1,frame,near?"IT'S NEAR!":"IT'S FAR AWAY!");
+        lcdMessage(ee,out,near?LCD_DOWSE_NEAR:LCD_DOWSE_FAR,LCD_BOX,1,frame,near?"IT'S NEAR!":"IT'S FAR AWAY!",language);
         break;
     }
     }
 }
-void walkerClassicFrame(const uint8_t *ee,const int32_t s[40],uint8_t out[6144],uint32_t ms){
+void walkerClassicFrame(const uint8_t *ee,const int32_t s[40],uint8_t out[6144],uint32_t ms,int language){
     memset(out,0,6144);WalkerInfo i;if(!walkerRead(ee,&i))return;
     unsigned frame=(ms/400)&1;
     if(s[VIEW]==HOME){
@@ -421,9 +464,9 @@ void walkerClassicFrame(const uint8_t *ee,const int32_t s[40],uint8_t out[6144],
         if(sel<2)number(ee,out,sel?3:10,8,48,2);
         number(ee,out,i.watts,44,48,4);raster(ee,out,0x420,80,48,16,16,0);
     }else if(s[VIEW]==RADAR){
-        radarFrame(ee,s,out,ms,ms/LCD_FRAME_MS);
+        radarFrame(ee,s,out,ms,ms/LCD_FRAME_MS,language);
     }else if(s[VIEW]==DOWSE){
-        dowsingFrame(ee,s,out,ms/LCD_FRAME_MS);
+        dowsingFrame(ee,s,out,ms/LCD_FRAME_MS,language);
     }else if(s[VIEW]==BATTLE){
         unsigned battleFrame=ms/LCD_FRAME_MS;
         int anim=s[LAST_ACTION]>=0 && (uint32_t)(ms-(uint32_t)s[ANIM])<600u;
@@ -436,29 +479,29 @@ void walkerClassicFrame(const uint8_t *ee,const int32_t s[40],uint8_t out[6144],
             rect(out,0,32,96,1,3);
             rect(out,0,32,1,16,3);rect(out,95,32,1,16,3);
             raster(ee,out,LCD_ENCOUNTER_NAMES+s[CHOICE]*320,0,32,80,16,0);
-            lcdMessage(ee,out,LCD_BATTLE_ENCOUNTER,LCD_BOTTOM|LCD_SIDES,1,battleFrame,"A WILD POKEMON!");
+            lcdMessage(ee,out,LCD_BATTLE_ENCOUNTER,LCD_BOTTOM|LCD_SIDES,1,battleFrame,"A WILD POKEMON!",language);
         }else if(hasArtwork(ee,LCD_BATTLE_MENU,768)){
             drawRaster(ee,out,LCD_BATTLE_MENU,0,32,96,32,0,1);
         }else{
-            label(out,"ATK CATCH EVADE",2,47);label(out,"<    O    >",8,57);
+            drawLabel(out,lcdLocal("ATK CATCH EVADE",language),2,47,language,96);drawLabel(out,lcdLocal("<    O    >",language),8,57,language,96);
         }
     }else if(s[VIEW]==PACK && s[REPLACE] && s[SUB]==1){
         /* The pack is full: say what was found before asking which slot to replace. */
-        char name[17];
+        char name[80];
         if(s[REPLACE]==2){
-            label(out,"ITEM FOUND!",0,0);
-            snprintf(name,sizeof(name),"%.16s",lcdItem(walkerRouteItemId(ee,s[CHOICE])));label(out,name,0,17);
-            label(out,"PACK FULL",0,34);
+            drawLabel(out,lcdLocal("ITEM FOUND!",language),0,0,language,96);
+            snprintf(name,sizeof(name),language?"%s":"%.16s",lcdItem(walkerRouteItemId(ee,s[CHOICE]),language));drawLabel(out,lcdLocal(name,language),0,17,language,96);
+            drawLabel(out,lcdLocal("PACK FULL",language),0,34,language,96);
         }else{
-            label(out,"CAUGHT!",0,0);
+            drawLabel(out,lcdLocal("CAUGHT!",language),0,0,language,96);
             raster(ee,out,0x9a7e + s[CHOICE]*384+frame*192,64,0,32,24,0);
-            snprintf(name,sizeof(name),"%.16s",speciesName(walkerRoutePokemonId(ee,s[CHOICE])));label(out,name,0,26);
-            label(out,"PARTY FULL",0,38);
+            snprintf(name,sizeof(name),language?"%s":"%.16s",companionSpecies(walkerRoutePokemonId(ee,s[CHOICE]),language));drawLabel(out,lcdLocal(name,language),0,26,language,96);
+            drawLabel(out,lcdLocal("PARTY FULL",language),0,38,language,96);
         }
-        label(out,"PRESS A BUTTON",4,56);
+        drawLabel(out,lcdLocal("PRESS A BUTTON",language),4,56,language,96);
     }else if(s[VIEW]==PACK){
-        label(out,s[REPLACE]?"REPLACE SLOT?":"INVENTORY",1,0);
-        if(s[REPLACE] && s[SEL]==3)label(out,"LEAVE NEW FIND",3,25);
+        drawLabel(out,lcdLocal(s[REPLACE]?"REPLACE SLOT?":"INVENTORY",language),1,0,language,96);
+        if(s[REPLACE] && s[SEL]==3)drawLabel(out,lcdLocal("LEAVE NEW FIND",language),3,25,language,96);
         else {
             int index=s[SEL],pokemon=s[REPLACE]?s[REPLACE]==1:index<3;
             /* Replacing: SEL is the slot itself (0-2) for Pokemon and items alike.
@@ -469,29 +512,29 @@ void walkerClassicFrame(const uint8_t *ee,const int32_t s[40],uint8_t out[6144],
             else if(index<6)id=walkerItemId(ee,index-3);
             else if(index<16)id=ee[0xcec8+(index-6)*4]|ee[0xcec9+(index-6)*4]<<8;
             else id=0;
-            char value[22];snprintf(value,sizeof(value),"%s %d",pokemon?"POKEMON":"ITEM",index+1);label(out,value,0,17);
-            const char *name=id?(pokemon?speciesName(id):lcdItem(id)):"EMPTY";
-            snprintf(value,sizeof(value),"%.16s",name);label(out,value,0,31);
+            char value[80];snprintf(value,sizeof(value),"%s %d",lcdLocal(pokemon?"POKEMON":"ITEM",language),index+1);drawLabel(out,lcdLocal(value,language),0,17,language,96);
+            const char *name=id?(pokemon?companionSpecies(id,language):lcdItem(id,language)):"EMPTY";
+            snprintf(value,sizeof(value),language?"%s":"%.16s",name);drawLabel(out,lcdLocal(value,language),0,31,language,96);
             if(pokemon && id)for(unsigned candidate=0;candidate<3;candidate++)if(walkerRoutePokemonId(ee,candidate)==id){raster(ee,out,0x9a7e + candidate*384+frame*192,60,41,32,24,0);break;}
         }
-        label(out,s[REPLACE]?"< SELECT >":"<   BACK   >",0,56);
+        drawLabel(out,lcdLocal(s[REPLACE]?"< SELECT >":"<   BACK   >",language),0,56,language,96);
     }else if(s[VIEW]==TRAINER){
-        label(out,s[SEL]==0?"TRAINER":s[SEL]==1?"COURSE":s[SEL]==2?"TODAY":"TOTAL STEPS",0,0);
-        if(s[SEL]==0){label(out,i.trainer,0,19);number(ee,out,i.trainerId,16,33,5);}
+        drawLabel(out,lcdLocal(s[SEL]==0?"TRAINER":s[SEL]==1?"COURSE":s[SEL]==2?"TODAY":"TOTAL STEPS",language),0,0,language,96);
+        if(s[SEL]==0){drawLabel(out,lcdLocal(i.trainer,language),0,19,language,96);number(ee,out,i.trainerId,16,33,5);}
         else if(s[SEL]==1)raster(ee,out,0x907e,8,24,80,16,0);
         else number(ee,out,s[SEL]==2?i.todaySteps:i.totalSteps,8,24,7);
-        label(out,"<   BACK   >",0,56);
+        drawLabel(out,lcdLocal("<   BACK   >",language),0,56,language,96);
     }else if(s[VIEW]==SETTINGS){
-        label(out,"SETTINGS",0,0);label(out,s[SUB]==0?"SOUND":"CONTRAST",0,20);number(ee,out,s[SUB]==0?s[VOLUME]:s[CONTRAST],40,33,1);label(out,"<   NEXT   >",0,56);
+        drawLabel(out,lcdLocal("SETTINGS",language),0,0,language,96);drawLabel(out,lcdLocal(s[SUB]==0?"SOUND":"CONTRAST",language),0,20,language,96);number(ee,out,s[SUB]==0?s[VOLUME]:s[CONTRAST],40,33,1);drawLabel(out,lcdLocal("<   NEXT   >",language),0,56,language,96);
     }else if(s[VIEW]==CONNECT || s[VIEW]==PEERS){
-        raster(ee,out,0x2350,32,7,32,32,0);label(out,s[VIEW]==PEERS?"CHOOSE DEVICE":s[SEL]?"OTHER WALKER":"CONSOLE",1,43);label(out,"< CONNECT >",8,56);
+        raster(ee,out,0x2350,32,7,32,32,0);drawLabel(out,lcdLocal(s[VIEW]==PEERS?"CHOOSE DEVICE":s[SEL]?"OTHER WALKER":"CONSOLE",language),1,43,language,96);drawLabel(out,lcdLocal("< CONNECT >",language),8,56,language,96);
     }else if(s[VIEW]==RESULT){
         const char *message=s[RESULT_ID]==1?"CAUGHT!":s[RESULT_ID]==2?"ITEM FOUND!":s[RESULT_ID]==4?"NO POKEMON":s[RESULT_ID]==5?"NOT ENOUGH WATTS":"IT GOT AWAY!";
-        label(out,message,0,6);
+        drawLabel(out,lcdLocal(message,language),0,6,language,96);
         if(s[RESULT_ID]==1)raster(ee,out,0x9a7e + s[CHOICE]*384+frame*192,32,21,32,24,0);
-        if(s[RESULT_ID]==1){char name[17];snprintf(name,sizeof(name),"%.16s",speciesName(walkerRoutePokemonId(ee,s[CHOICE])));label(out,name,0,46);}
-        if(s[RESULT_ID]==2){char name[17];snprintf(name,sizeof(name),"%.16s",lcdItem(walkerRouteItemId(ee,s[CHOICE])));label(out,name,0,25);}
-        label(out,"PRESS A BUTTON",4,56);
+        if(s[RESULT_ID]==1){char name[80];snprintf(name,sizeof(name),language?"%s":"%.16s",companionSpecies(walkerRoutePokemonId(ee,s[CHOICE]),language));drawLabel(out,lcdLocal(name,language),0,46,language,96);}
+        if(s[RESULT_ID]==2){char name[80];snprintf(name,sizeof(name),language?"%s":"%.16s",lcdItem(walkerRouteItemId(ee,s[CHOICE]),language));drawLabel(out,lcdLocal(name,language),0,25,language,96);}
+        drawLabel(out,lcdLocal("PRESS A BUTTON",language),4,56,language,96);
     }
 }
 unsigned walkerClassicSound(const uint8_t *ee,unsigned score,int16_t *out,unsigned cap){
@@ -594,18 +637,18 @@ int walkerFriendlyTurn(const uint8_t *a,const uint8_t *b,int32_t s[24],unsigned 
     if(++s[10]>=30 && !s[12])s[12]=s[0]==s[1]?3:s[0]>s[1]?1:2;
     return 1;
 }
-void walkerFriendlyFrame(const uint8_t *a,const uint8_t *b,const int32_t s[24],unsigned side,unsigned selected,uint8_t out[6144],uint32_t ms){
+void walkerFriendlyFrame(const uint8_t *a,const uint8_t *b,const int32_t s[24],unsigned side,unsigned selected,uint8_t out[6144],uint32_t ms,int language){
     memset(out,0,6144);if(side>1||selected>3)return;
     const uint8_t *own=side?b:a,*peer=side?a:b;unsigned frame=(ms/400)&1,other=side^1;
-    char text[16];snprintf(text,sizeof(text),"%.7s",speciesName(own[WALKER_ROUTE]|own[WALKER_ROUTE+1]<<8));label(out,text,54,0);
-    snprintf(text,sizeof(text),"%.7s",speciesName(peer[WALKER_ROUTE]|peer[WALKER_ROUTE+1]<<8));label(out,text,0,0);
+    char text[96];snprintf(text,sizeof(text),language?"%s":"%.7s",companionSpecies(own[WALKER_ROUTE]|own[WALKER_ROUTE+1]<<8,language));drawLabel(out,lcdLocal(text,language),54,0,language,96);
+    snprintf(text,sizeof(text),language?"%s":"%.7s",companionSpecies(peer[WALKER_ROUTE]|peer[WALKER_ROUTE+1]<<8,language));drawLabel(out,lcdLocal(text,language),0,0,language,42);
     rect(out,1,9,39,4,1);rect(out,56,9,39,4,1);rect(out,1,9,(s[other]*39+99)/100,4,3);rect(out,56,9,(s[side]*39+99)/100,4,3);
     int motion=(int)((ms/100)%3)-1;
     raster(peer,out,0x91be + frame*192,4+motion,17,32,24,!(peer[WALKER_ROUTE+14]&1));
     raster(own,out,0x91be + frame*192,60-motion,17,32,24,0);
-    unsigned move=walkerPartnerMove(own,selected);snprintf(text,sizeof(text),"%u.%.12s",selected+1,walkerMoveName(move));label(out,text,0,46);
-    snprintf(text,sizeof(text),"PP %ld",(long)s[2+side*4+selected]);label(out,text,0,56);
-    snprintf(text,sizeof(text),"TURN %ld",(long)s[10]+1);label(out,text,50,56);
+    unsigned move=walkerPartnerMove(own,selected);snprintf(text,sizeof(text),language?"%u.%s":"%u.%.12s",selected+1,companionMove(move,language));drawLabel(out,lcdLocal(text,language),0,46,language,96);
+    snprintf(text,sizeof(text),"%s %ld",lcdLocal("PP",language),(long)s[2+side*4+selected]);drawLabel(out,lcdLocal(text,language),0,56,language,96);
+    snprintf(text,sizeof(text),"%s %ld",lcdLocal("TURN",language),(long)s[10]+1);drawLabel(out,lcdLocal(text,language),48,56,language,96);
 }
 int walkerChooseBattleItem(uint8_t *ee,unsigned *out,int expanded){
     WalkerInfo info;if(!walkerRead(ee,&info)||!info.hasPokemon)return 0;

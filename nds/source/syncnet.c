@@ -1,3 +1,4 @@
+#include "ui.h"
 /* Bounded local-WiFi HTTP handoff server. GPL-3.0-or-later. */
 #include "syncnet.h"
 #include "lease.h"
@@ -77,7 +78,7 @@ static int socketError(void) {
 }
 static void transferError(const char *stage, int code) {
   snprintf(statusText, sizeof(statusText),
-           "%s error %d (%u/%u bytes). Retry Sync.", stage, code, sentBody,
+           uiLocal("%s error %d (%u/%u bytes). Retry Sync."), stage, code, sentBody,
            responseLength);
 #ifdef NETWORK_HOST_TEST
   const char *logPath = "work/sync-network.log";
@@ -142,7 +143,7 @@ static int listenNow(void) {
     return 0;
   }
   snprintf(statusText, sizeof(statusText),
-           "Ready for phone. Keep this app open.");
+           uiLocal("Ready for phone. Keep this app open."));
   networkState = 2;
   return 1;
 }
@@ -159,19 +160,19 @@ int syncStart(const char *path, SyncBeforeCheckout before, SyncEvent event) {
   snprintf(address, sizeof(address), "127.0.0.1");
   if (!listenNow()) {
     snprintf(statusText, sizeof(statusText),
-             "Could not listen on the sync port.");
+             uiLocal("Could not listen on the sync port."));
     return 0;
   }
 #elif defined(__NDS__)
   if (!ndsWifiConnectSaved()) {
     snprintf(statusText, sizeof(statusText),
-             "No saved compatible network. Open Wi-Fi setup in Settings.");
+             uiLocal("No saved compatible network. Open Wi-Fi setup in Settings."));
     return 0;
   }
   networkState = 1;
   snprintf(address, sizeof(address), "Connecting...");
   snprintf(statusText, sizeof(statusText),
-           "Connecting using saved Wi-Fi settings.");
+           uiLocal("Connecting using saved Wi-Fi settings."));
 #else
   socMemory = memalign(0x1000, 0x100000);
   if (!socMemory)
@@ -185,13 +186,13 @@ int syncStart(const char *path, SyncBeforeCheckout before, SyncEvent event) {
   struct in_addr ip;
   ip.s_addr = (uint32_t)gethostid();
   if (!ip.s_addr) {
-    snprintf(statusText, sizeof(statusText), "Connect the 3DS to Wi-Fi first.");
+    snprintf(statusText, sizeof(statusText), uiLocal("Connect the 3DS to Wi-Fi first."));
     return 0;
   }
   snprintf(address, sizeof(address), "%s", inet_ntoa(ip));
   if (!listenNow()) {
     snprintf(statusText, sizeof(statusText),
-             "Could not listen on the sync port.");
+             uiLocal("Could not listen on the sync port."));
     return 0;
   }
 #endif
@@ -332,7 +333,7 @@ static void handle(void) {
     if (onEvent)
       onEvent(1);
     snprintf(statusText, sizeof(statusText),
-             "Pokémon is on your phone. Console access is locked.");
+             uiLocal("Pokémon is on your phone. Console access is locked."));
     respond(200, "OK", snapshot, WALKER_FILE_SIZE, session, 0);
   }
 }
@@ -346,12 +347,12 @@ void syncPoll(void) {
       snprintf(address, sizeof(address), "%s", inet_ntoa(ip));
       if (!listenNow()) {
         snprintf(statusText, sizeof(statusText),
-                 "Could not start sync listener.");
+                 uiLocal("Could not start sync listener."));
         networkState = 3;
       }
     } else if (state == ASSOCSTATUS_CANNOTCONNECT) {
       snprintf(statusText, sizeof(statusText),
-               "WFC connection failed. Check compatible Wi-Fi settings.");
+               uiLocal("WFC connection failed. Check compatible Wi-Fi settings."));
       networkState = 3;
     }
   }
@@ -474,7 +475,7 @@ void syncPoll(void) {
       activity = time(0);
       if (responseBody == snapshot)
         snprintf(statusText, sizeof(statusText),
-                 "Sending to phone: %u / %u bytes.", sentBody,
+                 uiLocal("Sending to phone: %u / %u bytes."), sentBody,
                  responseLength);
     }
   }

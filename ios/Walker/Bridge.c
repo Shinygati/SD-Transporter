@@ -1,4 +1,5 @@
 #include "Bridge.h"
+#include "companion_game_names.h"
 #include "walkerfile.h"
 #include "species.h"
 #include <string.h>
@@ -11,8 +12,8 @@ int pw_info(const uint8_t *data,int64_t v[14]) {
         walkerPendingEncounter(data),i.lastEvent,i.eventCount};
     memcpy(v,values,sizeof(values));return 1;
 }
-const char *pw_species(unsigned id){return speciesName(id);}
-const char *pw_item(unsigned id){return itemName(id);}
+const char *pw_species(unsigned id,int language){return companionSpecies(id,language);}
+const char *pw_item(unsigned id,int language){return companionItem(id,language);}
 int pw_visit(uint8_t *own,const uint8_t *peer,uint32_t now){return walkerVisit(own,peer,now);}
 int pw_walkable(const uint8_t *data){return walkerCanWalk(data);}
 void pw_text(const uint8_t *data,int kind,char out[128]){

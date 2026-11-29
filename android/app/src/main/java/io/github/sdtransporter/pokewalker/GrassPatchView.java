@@ -16,7 +16,7 @@ final class GrassPatchView extends View {
     GrassPatchView(Context context,int number,boolean rustling,boolean searched) {
         super(context);this.number=number;this.rustling=rustling;this.searched=searched;
         setClickable(true);setFocusable(true);setMinimumHeight((int)dp(108));
-        setContentDescription("Patch "+number+(searched?", searched":rustling?", rustling":" of grass"));
+        setContentDescription("Patch "+number+(searched?CompanionLanguage.get(", searched"):rustling?CompanionLanguage.get(", rustling"):CompanionLanguage.get(" of grass")));
     }
     private float dp(float value){return value*getResources().getDisplayMetrics().density;}
     private void triangle(Canvas canvas,float x,float y,float width,float height,int color) {
@@ -38,7 +38,7 @@ final class GrassPatchView extends View {
         paint.setAlpha(255);paint.setTextAlign(Paint.Align.CENTER);paint.setTextSize(dp(16));paint.setColor(0xffe9f6f0);
         canvas.drawText("Patch "+number,w/2,h-dp(23),paint);
         paint.setTextSize(dp(12));paint.setColor(0xff9ebeb7);
-        canvas.drawText(searched?"Searched":rustling?"Rustling!":"Grass",w/2,h-dp(7),paint);
+        canvas.drawText(searched?"Searched":rustling?CompanionLanguage.get("Rustling!"):"Grass",w/2,h-dp(7),paint);
         if(rustling){paint.setColor(0xfffcca66);paint.setTextSize(dp(25));canvas.drawText("!",w-dp(18),dp(30),paint);postInvalidateOnAnimation();}
         if(isPressed()||isFocused()) {
             paint.setColor(0xff44ddb3);canvas.drawRoundRect(dp(12),h-dp(4),w-dp(12),h-dp(2),dp(1),dp(1),paint);

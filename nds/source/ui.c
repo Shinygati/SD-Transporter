@@ -1,5 +1,12 @@
 /* Native DS interface, designed for 256x192 screens. GPL-3.0-or-later. */
 #include "ui.h"
+#include "../../shared/companion_game_names.h"
+#include "../../shared/companion_language.h"
+#include "../../shared/companion_font.h"
+static int language;
+static const char *uiSpecies(unsigned id) { return companionSpecies(id, language); }
+static const char *uiItem(unsigned id) { return companionItem(id, language); }
+const char *uiLocal(const char *text) { return companionText(language, text); }
 #include "nds_ui.h"
 #include "species.h"
 #include <stdarg.h>
@@ -14,57 +21,43 @@ static const uint16_t BG = RGB(12, 24, 32), PANEL = RGB(24, 45, 53),
 static UIState cached[2];
 static int valid[2];
 static void text(int x, int y, uint16_t color, const char *s, int columns) {
-  ndsUiText(x, y, 1, color, s, columns);
+  ndsUiText(x, y, 1, color, companionText(language,s), columns);
 }
 static void fmt(int x, int y, uint16_t color, int columns, const char *format,
                 ...) {
   char buffer[256];
   va_list args;
   va_start(args, format);
-  vsnprintf(buffer, sizeof(buffer), format, args);
+  vsnprintf(buffer, sizeof(buffer), companionText(language,format), args);
   va_end(args);
   text(x, y, color, buffer, columns);
 }
-static void plain(char *out, const char *in, unsigned size) {
-  unsigned n = 0;
-  while (*in && n + 1 < size) {
-    unsigned char c = *in++;
-    if (c < 128)
-      out[n++] = c;
-    else if (c == 0xc3 && *in) {
-      unsigned char d = *in++;
-      out[n++] = (d == 0xa9 ? 'e' : d == 0x89 ? 'E' : '?');
-    } else {
-      while (((unsigned char)*in & 0xc0) == 0x80)
-        in++;
-      out[n++] = '.';
-    }
-  }
-  out[n] = 0;
-}
 static void wrap(int x, int y, uint16_t color, const char *value, int columns,
                  int lines) {
-  char buffer[512];
-  plain(buffer, value, sizeof(buffer));
-  const char *p = buffer;
+  const char *p = companionText(language,value);
+  int lineHeight = companionWideText(p) ? 13 : 11;
   for (int row = 0; row < lines && *p; row++) {
-    while (*p == ' ' || *p == '\n')
-      p++;
-    unsigned n = 0, space = 0;
-    while (p[n] && p[n] != '\n' && n < (unsigned)columns) {
-      if (p[n] == ' ')
-        space = n;
-      n++;
+    while (*p == ' ' || *p == '\n') p++;
+    const char *end = p, *space = NULL;
+    int pixels = 0;
+    while (*end && *end != '\n') {
+      const char *next = end;
+      unsigned cp = companionNextGlyph(&next);
+      const uint8_t *glyph = cp >= 0x80 ? companionGlyph(cp) : NULL;
+      int width = glyph && glyph[0] == 16 ? 12 : 8;
+      if (pixels + width > columns * 8) break;
+      if (cp == ' ') space = end;
+      pixels += width;
+      end = next;
     }
-    if (p[n] && p[n] != '\n' && space)
-      n = space;
-    char line[40];
-    memcpy(line, p, n);
-    line[n] = 0;
-    if (row == lines - 1 && p[n] && n >= 3)
-      memcpy(line + n - 3, "...", 3);
-    text(x, y + row * 11, color, line, columns);
-    p += n;
+    if (*end && *end != '\n' && space && space > p) end = space;
+    if (end == p) break;
+    char line[120];
+    size_t bytes = (size_t)(end - p);
+    memcpy(line, p, bytes);
+    line[bytes] = 0;
+    text(x, y + row * lineHeight, color, line, columns);
+    p = end;
   }
 }
 static void panel(int x, int y, int w, int h, int selected) {
@@ -123,8 +116,10 @@ void uiUpdateClock(UIState *s, uint64_t now) {
   }
 }
 void uiTop(const UIState *s) {
+  language = s->language;
   UIState key = {0};
   key.info = s->info;
+  key.language = s->language;
   key.loaded = s->loaded;
   key.pending = s->pending;
   key.walkingEnabled = s->walkingEnabled;
@@ -146,7 +141,7 @@ void uiTop(const UIState *s) {
     text(8,75,INK,s->info.registered&&s->info.trainer[0]?s->info.trainer:"Unavailable",30);
     if(s->info.registered)fmt(8,100,GOLD,30,"Trainer ID: %05lu",(unsigned long)s->info.trainerId);
     else text(8,100,GOLD,"Trainer ID unavailable",30);
-    text(8,129,INK,s->info.hasPokemon?speciesName(s->info.species):"No companion",30);
+    text(8,129,INK,s->info.hasPokemon?uiSpecies(s->info.species):"No companion",30);
     return;
   }
   if (!s->loaded || !s->info.hasPokemon) {
@@ -161,7 +156,7 @@ void uiTop(const UIState *s) {
          28, 2);
     return;
   }
-  fmt(8, 20, INK, 30, "%s  Lv %u", speciesName(s->info.species), s->info.level);
+  fmt(8, 20, INK, 30, "%s  Lv %u", uiSpecies(s->info.species), s->info.level);
   if (s->screen == UI_BATTLE) {
     ndsUiRect(40, 37, 176, 75, LCD);
     portrait(s->ee, 0x91be + key.frame * 192, 32, 24, 46, 49, 2);
@@ -170,7 +165,7 @@ void uiTop(const UIState *s) {
     fmt(8, 123, INK, 30, "Partner HP %d/4", s->battle.playerHp);
     fmt(8, 138, GOLD, 30, "Wild HP    %d/4", s->battle.enemyHp);
     text(8, 158, MUTED,
-         speciesName(walkerRoutePokemonId(s->ee, s->battle.encounter)), 30);
+         uiSpecies(walkerRoutePokemonId(s->ee, s->battle.encounter)), 30);
   } else {
     /* Integer 2x scale preserves every pixel of the original walker portrait.
      */
@@ -190,10 +185,11 @@ void uiTop(const UIState *s) {
   fmt(8, 171, TEAL, 30, "Today %lu  %s",
       (unsigned long)(s->info.todaySteps + s->pending),
       s->walkingEnabled ? "Walking" : "Paused");
-  text(8, 183, MUTED, s->info.route[0] ? s->info.route : "Your next adventure",
+  text(8, 181, MUTED, s->info.route[0] ? s->info.route : "Your next adventure",
        30);
 }
 void uiBottom(const UIState *s) {
+  language = s->language;
   UIState key = *s;
   key.frame = s->screen == UI_SCAN ? s->frame / 8 : 0;
   key.clockMs = key.toastUntil = 0;
@@ -459,10 +455,15 @@ void uiBottom(const UIState *s) {
   } else if (s->screen == UI_SETTINGS) {
     const char *labels[] = {"Time-based steps", "Pedometer", "Step rate",
                             "Phone sync", "Wi-Fi setup"};
-    for (int i = 0; i < (s->wifiAvailable ? 5 : 4); i++) {
-      int y = 32 + i * (s->wifiAvailable ? 25 : 31);
-      panel(8, y, 240, s->wifiAvailable ? 23 : 28, i == s->selection);
-      text(16, y + 8, INK, labels[i], 21);
+    int languageRow = s->wifiAvailable ? 5 : 4;
+    for (int i = 0; i <= languageRow; i++) {
+      int y = 32 + i * 20;
+      panel(8, y, 240, 18, i == s->selection);
+      text(16, y + 5, INK, i==languageRow ? "Language" : labels[i], 21);
+      if(i==languageRow){
+        text(168,y+5,TEAL,companionLanguageName(language),10);
+        continue;
+      }
       char value[24];
       if (i == 2)
         snprintf(value, sizeof(value),
@@ -475,7 +476,7 @@ void uiBottom(const UIState *s) {
                  : i == 1            ? "N/A"
                  : s->walkingEnabled ? "On"
                                      : "Off");
-      text(200, y + 8, TEAL, value, 5);
+      text(200, y + 5, TEAL, value, 5);
     }
     panel(8,156,240,20,0);text(16,162,TEAL,"X Backups  SELECT Rewards",28);
 
@@ -488,17 +489,17 @@ void uiBottom(const UIState *s) {
       if (replace)
         panel(8, y, 240, 28, i == s->selection);
       if (replace && s->replaceKind)
-        fmt(16, y + 8, INK, 28, "%d. %s", i + 1, itemName(id));
+        fmt(16, y + 8, INK, 28, "%d. %s", i + 1, uiItem(id));
       else
         fmt(16, y + (replace ? 8 : 0), INK, 28, "%d. %s", i + 1,
-            id && id != 65535 ? speciesName(id) : "Empty");
+            id && id != 65535 ? uiSpecies(id) : "Empty");
     }
     if (!replace) {
       text(8, 101, GOLD, "Items", 30);
       for (int i = 0; i < 3; i++) {
         unsigned id = walkerItemId(s->ee, i);
         if (id && id != 65535)
-          fmt(16, 118 + i * 16, INK, 28, "%d. %s", i + 1, itemName(id));
+          fmt(16, 118 + i * 16, INK, 28, "%d. %s", i + 1, uiItem(id));
         else
           fmt(16, 118 + i * 16, MUTED, 28, "%d. Empty", i + 1);
       }
@@ -508,7 +509,7 @@ void uiBottom(const UIState *s) {
   } else if (s->screen == UI_CARD) {
     fmt(8, 40, INK, 30, "Trainer: %s",
         s->info.trainer[0] ? s->info.trainer : "Not registered");
-    fmt(8, 60, TEAL, 30, "%s  Lv %u", speciesName(s->info.species),
+    fmt(8, 60, TEAL, 30, "%s  Lv %u", uiSpecies(s->info.species),
         s->info.level);
     fmt(8, 80, INK, 30, "Bond: %u / 255", s->info.friendship);
     fmt(8, 100, INK, 30, "%u Pokemon / %u items packed", s->info.pokemonCount,

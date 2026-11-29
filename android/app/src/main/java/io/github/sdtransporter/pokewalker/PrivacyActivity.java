@@ -17,12 +17,13 @@ import java.nio.charset.StandardCharsets;
 public final class PrivacyActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        CompanionLanguage.load(this);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
-        Button back=new Button(this);back.setText("Back");back.setOnClickListener(v->finish());root.addView(back);
+        Button back=new Button(this);back.setText(CompanionLanguage.get("Back"));back.setOnClickListener(v->finish());root.addView(back);
         boolean showCredits = getIntent().getBooleanExtra("credits", false);
         if (showCredits) {
             TextView version = new TextView(this);
-            version.setText("Version " + BuildConfig.VERSION_NAME);
+            version.setText(CompanionLanguage.get("Version ") + BuildConfig.VERSION_NAME);
             version.setTextSize(16);
             int padding = (int)(16 * getResources().getDisplayMetrics().density);
             version.setPadding(padding, padding / 2, padding, padding / 2);
@@ -44,7 +45,7 @@ public final class PrivacyActivity extends Activity {
         String asset=getIntent().getBooleanExtra("licence",false)?"licence.html":showCredits?"credits.html":"privacy.html";
         try(InputStream in=getAssets().open(asset);ByteArrayOutputStream out=new ByteArrayOutputStream()) {
             byte[] block=new byte[4096];int n;while((n=in.read(block))!=-1)out.write(block,0,n);
-            page.loadDataWithBaseURL(null,new String(out.toByteArray(),StandardCharsets.UTF_8),"text/html","UTF-8",null);
-        }catch(Exception ex){page.loadData("The local policy page could not be opened.","text/html","UTF-8");}
+            page.loadDataWithBaseURL(null,CompanionLanguage.html(new String(out.toByteArray(),StandardCharsets.UTF_8)),"text/html","UTF-8",null);
+        }catch(Exception ex){page.loadData(CompanionLanguage.get("The local policy page could not be opened."),"text/html","UTF-8");}
     }
 }

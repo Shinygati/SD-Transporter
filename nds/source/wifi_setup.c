@@ -1,3 +1,4 @@
+#include "ui.h"
 /* DS Lite access-point setup using devkitPro WFC APIs. GPL-3.0-or-later.
  * App profiles live on the card; the console firmware is never written. */
 #include "wifi_setup.h"

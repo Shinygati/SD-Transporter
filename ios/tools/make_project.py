@@ -23,6 +23,16 @@ for path,kind in sources+resources+[('Walker/Bridge.h','sourcecode.c.h'),('Walke
     if (path,kind) in sources+resources:
         build=put('build:'+path,{'isa':'PBXBuildFile','fileRef':ref})
         (source_build if (path,kind) in sources else resource_build).append(build)
+localizations=['es','fr','de','it','ja','ko']
+info_refs=[put('info:'+code,{
+    'isa':'PBXFileReference','lastKnownFileType':'text.plist.strings','name':code,
+    'path':'Walker/'+code+'.lproj/InfoPlist.strings','sourceTree':'<group>'
+}) for code in localizations]
+info_group=put('info:group',{
+    'isa':'PBXVariantGroup','children':info_refs,'name':'InfoPlist.strings','sourceTree':'<group>'
+})
+refs.append(info_group)
+resource_build.append(put('info:build',{'isa':'PBXBuildFile','fileRef':info_group}))
 product=put('product',{'isa':'PBXFileReference','explicitFileType':'wrapper.application','includeInIndex':0,'path':'Pokewalker.app','sourceTree':'BUILT_PRODUCTS_DIR'})
 products=put('products',{'isa':'PBXGroup','children':[product],'name':'Products','sourceTree':'<group>'})
 group=put('main',{'isa':'PBXGroup','children':refs+[products],'sourceTree':'<group>'})
@@ -38,7 +48,7 @@ for name in ['Debug','Release']:
 project_list=put('project:list',{'isa':'XCConfigurationList','buildConfigurations':project_configs,'defaultConfigurationIsVisible':0,'defaultConfigurationName':'Release'})
 target_list=put('target:list',{'isa':'XCConfigurationList','buildConfigurations':target_configs,'defaultConfigurationIsVisible':0,'defaultConfigurationName':'Release'})
 target=put('target',{'isa':'PBXNativeTarget','buildConfigurationList':target_list,'buildPhases':[src,framework,res],'buildRules':[],'dependencies':[],'name':'Pokewalker','productName':'Pokewalker','productReference':product,'productType':'com.apple.product-type.application'})
-project=put('project',{'isa':'PBXProject','attributes':{'BuildIndependentTargetsInParallel':'YES','LastUpgradeCheck':'1600'},'buildConfigurationList':project_list,'compatibilityVersion':'Xcode 14.0','developmentRegion':'en','knownRegions':['en','Base'],'mainGroup':group,'productRefGroup':products,'projectDirPath':'','projectRoot':'','targets':[target]})
+project=put('project',{'isa':'PBXProject','attributes':{'BuildIndependentTargetsInParallel':'YES','LastUpgradeCheck':'1600'},'buildConfigurationList':project_list,'compatibilityVersion':'Xcode 14.0','developmentRegion':'en','knownRegions':['en','Base']+localizations,'mainGroup':group,'productRefGroup':products,'projectDirPath':'','projectRoot':'','targets':[target]})
 directory=root/'Pokewalker.xcodeproj';directory.mkdir(exist_ok=True)
 text='// !$*UTF8*$!\n'+encode({'archiveVersion':1,'classes':{},'objectVersion':56,'objects':objects,'rootObject':project})+'\n'
 (directory/'project.pbxproj').write_text(text,encoding='utf-8',newline='\n')

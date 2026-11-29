@@ -6,8 +6,8 @@
 int pw_info(const uint8_t *data, int64_t values[14]);
 int pw_visit(uint8_t *,const uint8_t *,uint32_t);
 int pw_walkable(const uint8_t *data);
-const char *pw_species(unsigned species);
-const char *pw_item(unsigned item);
+const char *pw_species(unsigned species,int language);
+const char *pw_item(unsigned item,int language);
 void pw_text(const uint8_t *data, int kind, char output[128]);
 int pw_resume(uint8_t *data, uint32_t now, unsigned rate);
 int pw_timer(uint8_t *data, uint32_t now, unsigned rate);

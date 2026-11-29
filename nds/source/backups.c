@@ -1,3 +1,4 @@
+#include "ui.h"
 /* Only immutable history snapshots are managed here. Live EEPROMs, .phone,
  * .lease, ordinary .bak fallback and session receipts are never enumerated. */
 #include "backups.h"
@@ -66,8 +67,8 @@ int backupsDescribe(int index,char *name,unsigned capacity,char *detail,unsigned
     FILE *f=data?fopen(path,"rb"):0;int valid=f && fread(data,1,WALKER_FILE_SIZE,f)==WALKER_FILE_SIZE && walkerRead(data,&info);
     if(f)fclose(f);
     free(data);
-    if(valid)snprintf(detail,detailSize,"%s\n%s / ID %05lu",date,info.registered&&info.trainer[0]?info.trainer:"Trainer unavailable",(unsigned long)info.trainerId);
-    else snprintf(detail,detailSize,"%s\n64 KiB recovery snapshot",date);
+    if(valid)snprintf(detail,detailSize,uiLocal("%s\n%s / ID %05lu"),date,info.registered&&info.trainer[0]?info.trainer:uiLocal("Trainer unavailable"),(unsigned long)info.trainerId);
+    else snprintf(detail,detailSize,uiLocal("%s\n64 KiB recovery snapshot"),date);
     return 1;
 }
 int backupsDelete(int index) {
@@ -128,7 +129,7 @@ int backupsInterruptedDescribe(const char *walker,int index,char *name,unsigned 
     int ok=interruptedSource(walker,index,source,data);WalkerInfo info;
     if(ok && walkerRead(data,&info)) {
         const char *base=strrchr(source,'/');base=base?base+1:source;snprintf(name,size,"%s",base);
-        snprintf(detail,detailSize,"%s / ID %05lu\nPack: %u Pokemon, %u items",info.registered&&info.trainer[0]?info.trainer:"Trainer unavailable",(unsigned long)info.trainerId,info.pokemonCount,info.itemCount);
+        snprintf(detail,detailSize,uiLocal("%s / ID %05lu\nPack: %u Pokemon, %u items"),info.registered&&info.trainer[0]?info.trainer:uiLocal("Trainer unavailable"),(unsigned long)info.trainerId,info.pokemonCount,info.itemCount);
     }
     free(data);return ok;
 }

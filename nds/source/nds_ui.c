@@ -1,5 +1,6 @@
 /* Native 256x192 integer renderer. GPL-3.0-or-later. */
 #include "nds_ui.h"
+#include "../../shared/companion_font.h"
 #include "../../shared/walker_shell.h"
 #include <stdlib.h>
 #include <string.h>
@@ -93,38 +94,31 @@ void ndsUiWalkerShell(const uint8_t *pixels, int contrast) {
       dst[col] = shades[*pixels++];
   }
 }
-static unsigned next(const unsigned char **p) {
-  unsigned c = *(*p)++;
-  if (c < 128)
-    return c;
-  if ((c & 0xe0) == 0xc0 && **p) {
-    c = (c & 31) << 6;
-    c |= *(*p)++ & 63;
-  } else {
-    while ((**p & 0xc0) == 0x80)
-      (*p)++;
-    return '?';
-  }
-  /* Keep labels readable with the native console font. */
-  if (c == 0xe9 || c == 0xc9)
-    return c == 0xe9 ? 'e' : 'E';
-  if (c == 0xb7)
-    return '-';
-  return c < fontOffset + fontCount ? c : '?';
-}
 void ndsUiText(int x, int y, int scale, uint16_t color, const char *text,
                int columns) {
-  const unsigned char *p = (const unsigned char *)text;
-  while (*p && columns-- > 0) {
-    unsigned ch = next(&p);
-    if (ch < fontOffset || ch >= fontOffset + fontCount)
-      ch = '?';
-    const uint8_t *glyph = fontPixels + (ch - fontOffset) * 8;
-    for (unsigned row = 0; row < 8; row++)
-      for (unsigned col = 0; col < 8; col++)
-        if (glyph[row] & (1u << col))
-          ndsUiRect(x + col * scale, y + row * scale, scale, scale, color);
-    x += 8 * scale;
+  int edge = x + columns * 8 * scale;
+  if (edge > 256) edge = 256;
+  while (*text) {
+    unsigned ch = companionNextGlyph(&text);
+    const uint8_t *extra = ch >= 0x80 ? companionGlyph(ch) : NULL;
+    int width = extra && extra[0] == 16 ? 12 : 8;
+    if (x + width * scale > edge) break;
+    if (extra) {
+      for (unsigned row = 0; row < 12; row++) {
+        unsigned bits = companionGlyphRow(extra, row);
+        for (int col = 0; col < width; col++)
+          if (bits & (1u << col))
+            ndsUiRect(x + col * scale, y + ((int)row - 2) * scale, scale, scale, color);
+      }
+    } else {
+      if (ch < fontOffset || ch >= fontOffset + fontCount) ch = '?';
+      const uint8_t *glyph = fontPixels + (ch - fontOffset) * 8;
+      for (unsigned row = 0; row < 8; row++)
+        for (unsigned col = 0; col < 8; col++)
+          if (glyph[row] & (1u << col))
+            ndsUiRect(x + col * scale, y + row * scale, scale, scale, color);
+    }
+    x += width * scale;
   }
 }
 void ndsUiEnd(void) {

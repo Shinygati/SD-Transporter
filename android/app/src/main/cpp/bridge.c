@@ -1,3 +1,4 @@
+#include "companion_game_names.h"
 /* JNI bridge to the same GPL-3.0-or-later core used by the consoles. */
 #include <jni.h>
 #include <stdint.h>
@@ -24,14 +25,14 @@ JNIEXPORT jlongArray JNICALL JNI_NAME(info)(JNIEnv *env,jclass cls,jbyteArray da
     (*env)->ReleaseByteArrayElements(env,data,(jbyte *)ee,JNI_ABORT);
     jlongArray out=(*env)->NewLongArray(env,14);if(out)(*env)->SetLongArrayRegion(env,out,0,14,v);return out;
 }
-JNIEXPORT jstring JNICALL JNI_NAME(text)(JNIEnv *env,jclass cls,jbyteArray data,jint kind) {
+JNIEXPORT jstring JNICALL JNI_NAME(walkerText)(JNIEnv *env,jclass cls,jbyteArray data,jint kind) {
     (void)cls;uint8_t *ee=bytes(env,data);if(!ee)return 0;WalkerInfo i;walkerRead(ee,&i);
     char trainer[128];if(kind==4){walkerTrainerKey(ee,trainer);jstring key=(*env)->NewStringUTF(env,trainer);(*env)->ReleaseByteArrayElements(env,data,(jbyte *)ee,JNI_ABORT);return key;}snprintf(trainer,sizeof(trainer),i.registered?"%s / ID %05lu":"Trainer unavailable",i.trainer,(unsigned long)i.trainerId);
     const char *s=kind==3 ? trainer : kind==0 ? i.trainer : kind==1 ? i.nickname : i.route;
     jstring out=(*env)->NewStringUTF(env,s);(*env)->ReleaseByteArrayElements(env,data,(jbyte *)ee,JNI_ABORT);return out;
 }
-JNIEXPORT jstring JNICALL JNI_NAME(species)(JNIEnv *env,jclass cls,jint id) {(void)cls;return (*env)->NewStringUTF(env,speciesName((unsigned)id));}
-JNIEXPORT jstring JNICALL JNI_NAME(item)(JNIEnv *env,jclass cls,jint id) {(void)cls;return (*env)->NewStringUTF(env,itemName((unsigned)id));}
+JNIEXPORT jstring JNICALL JNI_NAME(speciesLocalized)(JNIEnv *env,jclass cls,jint id,jint language) {(void)cls;return (*env)->NewStringUTF(env,companionSpecies((unsigned)id,language));}
+JNIEXPORT jstring JNICALL JNI_NAME(itemLocalized)(JNIEnv *env,jclass cls,jint id,jint language) {(void)cls;return (*env)->NewStringUTF(env,companionItem((unsigned)id,language));}
 JNIEXPORT jboolean JNICALL JNI_NAME(walkable)(JNIEnv *env,jclass cls,jbyteArray data) {
     (void)cls;uint8_t *ee=bytes(env,data);if(!ee)return JNI_FALSE;
     int ok=walkerCanWalk(ee);(*env)->ReleaseByteArrayElements(env,data,(jbyte *)ee,JNI_ABORT);
@@ -95,10 +96,10 @@ JNIEXPORT void JNICALL JNI_NAME(classicInput)(JNIEnv *env,jclass cls,jbyteArray 
     walkerClassicInput(ee,values,button,(uint32_t)now,(uint32_t)ms,expanded);
     (*env)->SetIntArrayRegion(env,state,0,40,values);(*env)->ReleaseByteArrayElements(env,data,(jbyte *)ee,0);
 }
-JNIEXPORT jbyteArray JNICALL JNI_NAME(classicFrame)(JNIEnv *env,jclass cls,jbyteArray data,jintArray state,jlong ms){
+JNIEXPORT jbyteArray JNICALL JNI_NAME(classicFrameLocalized)(JNIEnv *env,jclass cls,jbyteArray data,jintArray state,jlong ms,jint language){
     (void)cls;if(!state||(*env)->GetArrayLength(env,state)!=40)return 0;
     uint8_t *ee=bytes(env,data);if(!ee)return 0;jint values[40];uint8_t pixels[6144];
-    (*env)->GetIntArrayRegion(env,state,0,40,values);walkerClassicFrame(ee,values,pixels,(uint32_t)ms);
+    (*env)->GetIntArrayRegion(env,state,0,40,values);walkerClassicFrame(ee,values,pixels,(uint32_t)ms,language);
     (*env)->ReleaseByteArrayElements(env,data,(jbyte *)ee,JNI_ABORT);
     jbyteArray out=(*env)->NewByteArray(env,6144);if(out)(*env)->SetByteArrayRegion(env,out,0,6144,(jbyte *)pixels);return out;
 }
@@ -121,14 +122,14 @@ JNIEXPORT jint JNICALL JNI_NAME(visit)(JNIEnv *env,jclass cls,jbyteArray data,jb
     }
     return result;
 }
-JNIEXPORT jbyteArray JNICALL JNI_NAME(visitFrame)(JNIEnv *env,jclass cls,jbyteArray data,jintArray details,jint frame){
+JNIEXPORT jbyteArray JNICALL JNI_NAME(visitFrameLocalized)(JNIEnv *env,jclass cls,jbyteArray data,jintArray details,jint frame,jint language){
     (void)cls;
     if(!details||(*env)->GetArrayLength(env,details)!=3)return 0;
     uint8_t *ee=bytes(env,data);if(!ee)return 0;
     jint values[3];uint8_t pixels[WALKER_CLASSIC_PIXELS];
     (*env)->GetIntArrayRegion(env,details,0,3,values);
     WalkerVisitReward reward={values[0],values[1],values[2]};
-    int ok=walkerVisitFrame(ee,&reward,(unsigned)frame,pixels);
+    int ok=walkerVisitFrame(ee,&reward,(unsigned)frame,pixels,language);
     (*env)->ReleaseByteArrayElements(env,data,(jbyte *)ee,JNI_ABORT);
     if(!ok)return 0;
     jbyteArray out=(*env)->NewByteArray(env,sizeof(pixels));
@@ -159,10 +160,10 @@ JNIEXPORT jboolean JNICALL JNI_NAME(friendlyTurn)(JNIEnv *env,jclass cls,jbyteAr
     jint state[24];(*env)->GetIntArrayRegion(env,board,0,24,state);int ok=walkerFriendlyTurn(x,y,state,(unsigned)ca,(unsigned)cb);if(ok)(*env)->SetIntArrayRegion(env,board,0,24,state);
     (*env)->ReleaseByteArrayElements(env,b,(jbyte *)y,JNI_ABORT);(*env)->ReleaseByteArrayElements(env,a,(jbyte *)x,JNI_ABORT);return ok;
 }
-JNIEXPORT jbyteArray JNICALL JNI_NAME(friendlyFrame)(JNIEnv *env,jclass cls,jbyteArray a,jbyteArray b,jintArray board,jint side,jint selected,jlong ms){
+JNIEXPORT jbyteArray JNICALL JNI_NAME(friendlyFrameLocalized)(JNIEnv *env,jclass cls,jbyteArray a,jbyteArray b,jintArray board,jint side,jint selected,jlong ms,jint language){
     (void)cls;if(!board||(*env)->GetArrayLength(env,board)!=24)return 0;uint8_t *x=bytes(env,a);if(!x)return 0;uint8_t *y=bytes(env,b);if(!y){(*env)->ReleaseByteArrayElements(env,a,(jbyte *)x,JNI_ABORT);return 0;}
-    jint state[24];uint8_t pixels[6144];(*env)->GetIntArrayRegion(env,board,0,24,state);walkerFriendlyFrame(x,y,state,(unsigned)side,(unsigned)selected,pixels,(uint32_t)ms);
+    jint state[24];uint8_t pixels[6144];(*env)->GetIntArrayRegion(env,board,0,24,state);walkerFriendlyFrame(x,y,state,(unsigned)side,(unsigned)selected,pixels,(uint32_t)ms,language);
     (*env)->ReleaseByteArrayElements(env,b,(jbyte *)y,JNI_ABORT);(*env)->ReleaseByteArrayElements(env,a,(jbyte *)x,JNI_ABORT);
     jbyteArray out=(*env)->NewByteArray(env,6144);if(out)(*env)->SetByteArrayRegion(env,out,0,6144,(jbyte *)pixels);return out;
 }
-JNIEXPORT jstring JNICALL JNI_NAME(moveName)(JNIEnv *env,jclass cls,jint id){(void)cls;return (*env)->NewStringUTF(env,walkerMoveName((unsigned)id));}
+JNIEXPORT jstring JNICALL JNI_NAME(moveNameLocalized)(JNIEnv *env,jclass cls,jint id,jint language){(void)cls;return (*env)->NewStringUTF(env,companionMove((unsigned)id,language));}

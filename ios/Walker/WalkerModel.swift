@@ -37,11 +37,11 @@ import SwiftUI
         value.data != nil && !value.revoked && !value.token.isEmpty && !value.returnPending && !blockedProfiles.contains(id) && !(busy && id == selectedProfileID)
     }
     private func persistProfile(_ proposed: WalkerJournal, id: String) throws {
-        guard let d = profileDisks[id], !blockedProfiles.contains(id) else { throw WalkerError.message("Storage needs attention. Existing files were kept.") }
+        guard let d = profileDisks[id], !blockedProfiles.contains(id) else { throw WalkerError.message(L("Storage needs attention. Existing files were kept.")) }
         var next = proposed
         if let data = next.data {
             /* A data-check refusal is not a storage fault: keep the profile usable. */
-            guard let checked = WalkerCore.checked(data) else { throw WalkerError.message("Walker data check failed. Your last saved progress was kept.") }
+            guard let checked = WalkerCore.checked(data) else { throw WalkerError.message(L("Walker data check failed. Your last saved progress was kept.")) }
             next.data = checked
         }
         do { try d.save(next); profileStates[id] = next; if id == selectedProfileID { state = next }; objectWillChange.send() }
@@ -50,13 +50,13 @@ import SwiftUI
     private func persist(_ next: WalkerJournal) throws { try persistProfile(next, id: selectedProfileID) }
     func retryStorage() {
         do {
-            guard let disk else { throw WalkerError.message("Restart after restoring storage access.") }
+            guard let disk else { throw WalkerError.message(L("Restart after restoring storage access.")) }
             try WalkerPairTransaction.recover(root: WalkerDisk().root, profiles: Set(profiles.map(\.id)))
             for profile in profiles {
                 let d = try WalkerDisk(profileID: profile.id); profileDisks[profile.id] = d; profileStates[profile.id] = try d.load(); blockedProfiles.remove(profile.id)
             }
             if let saved = profileStates[selectedProfileID] { state = saved } else { state = try disk.load() }
-            storageBlocked = false; message = "Saved state reopened."
+            storageBlocked = false; message = L("Saved state reopened.")
         } catch { message = error.localizedDescription }
     }
     func fail(_ error: Error) { message = error.localizedDescription }
@@ -64,7 +64,7 @@ import SwiftUI
         guard !busy, let catalog else { return }; tick()
         do {
             if !storageBlocked { try persist(state) }; try catalog.select(id)
-            selectedProfileID = id; disk = profileDisks[id]; state = profileStates[id] ?? WalkerJournal(); storageBlocked = blockedProfiles.contains(id); message = "Selected \(profileName)."; refreshMotion()
+            selectedProfileID = id; disk = profileDisks[id]; state = profileStates[id] ?? WalkerJournal(); storageBlocked = blockedProfiles.contains(id); message = L("Selected {0}.", String(describing: profileName)); refreshMotion()
         } catch { fail(error) }
     }
     func createProfile(_ name: String) {
@@ -73,27 +73,27 @@ import SwiftUI
             if !storageBlocked { try persist(state) }
             let id = try catalog.create(name); let d = try WalkerDisk(profileID: id); let empty = WalkerJournal(); try d.save(empty)
             profileDisks[id] = d; profileStates[id] = empty; profiles = catalog.entries
-            selectedProfileID = id; state = empty; disk = d; storageBlocked = false; message = "Profile created. Receive a Pokémon from your console."
+            selectedProfileID = id; state = empty; disk = d; storageBlocked = false; message = L("Profile created. Receive a Pokémon from your console.")
         } catch { profiles = catalog.entries; for profile in profiles where profileDisks[profile.id] == nil { blockedProfiles.insert(profile.id) }; fail(error) }
     }
     func renameProfile(_ name: String) {
         guard !busy, let catalog else { return }; do { try catalog.rename(name); profiles = catalog.entries } catch { fail(error) }
     }
     func profileSummary(_ id: String) -> String {
-        guard let value = profileStates[id] else { return "Storage needs attention" }
-        guard let data = value.data else { return "No active Pokémon" }
-        return WalkerCore.text(data, 3) + (value.returnPending ? " · Return pending" : value.revoked ? " · Revoked" : " · On phone")
+        guard let value = profileStates[id] else { return L("Storage needs attention") }
+        guard let data = value.data else { return L("No active Pokémon") }
+        return WalkerCore.text(data, 3) + (value.returnPending ? L(" · Return pending") : value.revoked ? L(" · Revoked") : L(" · On phone"))
     }
     func beginNearby() throws -> Data {
-        guard usable,let data=state.data else { throw WalkerError.message("Select an active Pokémon and finish syncing first.") }
-        guard (state.battleRewardChoice ?? -1)<0 else { throw WalkerError.message("Claim or leave your previous battle reward first.") }
+        guard usable,let data=state.data else { throw WalkerError.message(L("Select an active Pokémon and finish syncing first.")) }
+        guard (state.battleRewardChoice ?? -1)<0 else { throw WalkerError.message(L("Claim or leave your previous battle reward first.")) }
         tick();try persist(state)
         let packet=try WalkerCore.peerPacket(state.data ?? data)
         peerOwnerToken=state.token;peerOwnerProfile=selectedProfileID;busy=true;return packet
     }
     func endNearby() { peerOwnerToken="";peerOwnerProfile="";busy=false;refreshMotion() }
     private func currentNearby() throws {
-        guard busy,!storageBlocked,peerOwnerProfile==selectedProfileID,peerOwnerToken==state.token,state.data != nil,!state.revoked,!state.token.isEmpty else { throw WalkerError.message("The selected Pokémon changed. Reconnect from its current profile.") }
+        guard busy,!storageBlocked,peerOwnerProfile==selectedProfileID,peerOwnerToken==state.token,state.data != nil,!state.revoked,!state.token.isEmpty else { throw WalkerError.message(L("The selected Pokémon changed. Reconnect from its current profile.")) }
     }
     private func commitNearby(_ next: WalkerJournal,reason: String) throws {
         do { try disk?.archive(next,reason:reason);try persist(next) }
@@ -104,7 +104,7 @@ import SwiftUI
         var next=state
         var reward = WalkerVisitReward()
         let result = WalkerCore.visit(&next.data!, peer: peer, now: WalkerCore.now, reward: &reward)
-        guard result != 0 else { throw WalkerError.message("These Pokémon cannot visit.") }
+        guard result != 0 else { throw WalkerError.message(L("These Pokémon cannot visit.")) }
         if result == -1 { return nil }
         try commitNearby(next,reason:"visited")
         return WalkerVisitPlayback(data: next.data!, reward: reward)
@@ -113,23 +113,23 @@ import SwiftUI
         try currentNearby()
         var next=state
         if next.battlePaid==true,next.battleDone != true,next.battlePeer==peer { next.battleSession=session;try persist(next);return }
-        if next.battlePaid==true,next.battleDone==true,next.battleSession==session { throw WalkerError.message("This battle is already complete.") }
-        guard (next.battleRewardChoice ?? -1)<0,WalkerCore.info(next.data)[5]>=30 else { throw WalkerError.message("Friendly battles need 30 watts. Claim any previous reward first.") }
-        guard WalkerCore.mutate(&next.data!,{pw_command($0,1,30,WalkerCore.now)}) == 1 else { throw WalkerError.message("Could not reserve the entry cost.") }
+        if next.battlePaid==true,next.battleDone==true,next.battleSession==session { throw WalkerError.message(L("This battle is already complete.")) }
+        guard (next.battleRewardChoice ?? -1)<0,WalkerCore.info(next.data)[5]>=30 else { throw WalkerError.message(L("Friendly battles need 30 watts. Claim any previous reward first.")) }
+        guard WalkerCore.mutate(&next.data!,{pw_command($0,1,30,WalkerCore.now)}) == 1 else { throw WalkerError.message(L("Could not reserve the entry cost.")) }
         next.battleSession=session;next.battlePeer=peer;next.battlePaid=true;next.battleDone=false;next.battleRewarded=false;next.battleWinner=0;next.battleRewardChoice = -1
         try commitNearby(next,reason:"battle-entry")
     }
     func nearbyFinish(session: String,result: Int,expandedEligible: Bool = false) throws {
         try currentNearby()
-        guard state.battlePaid==true,state.battleSession==session else { throw WalkerError.message("Battle entry was not saved.") }
-        if state.battleDone==true { guard state.battleWinner==result else { throw WalkerError.message("Saved battle result differs.") };return }
+        guard state.battlePaid==true,state.battleSession==session else { throw WalkerError.message(L("Battle entry was not saved.")) }
+        if state.battleDone==true { guard state.battleWinner==result else { throw WalkerError.message(L("Saved battle result differs.")) };return }
         var next=state
         if result==1,next.battleRewarded != true {
             let expanded: Int32=next.expandedItems==true && expandedEligible ? 1 : 0
             let choice=WalkerCore.mutate(&next.data!){pw_command($0,12,expanded,WalkerCore.now)}
-            guard choice>=0 else { throw WalkerError.message("No valid reward data is available.") }
+            guard choice>=0 else { throw WalkerError.message(L("No valid reward data is available.")) }
             let saved=WalkerCore.mutate(&next.data!){pw_command($0,10,choice,WalkerCore.now)}
-            guard saved != 0 else { throw WalkerError.message("Battle reward could not be stored.") }
+            guard saved != 0 else { throw WalkerError.message(L("Battle reward could not be stored.")) }
             next.battleRewardChoice = saved<0 ? Int(choice) : -1
         }
         next.battleDone=true;next.battleWinner=result;next.battleRewarded=true;try commitNearby(next,reason:"battle-result")
@@ -139,9 +139,9 @@ import SwiftUI
         do {
             var next=state
             if let slot {
-                guard (0...2).contains(slot),WalkerCore.mutate(&next.data!,{pw_command($0,10,Int32(((slot+1)<<16)|choice),WalkerCore.now)})==1 else { throw WalkerError.message("Reward could not be stored.") }
+                guard (0...2).contains(slot),WalkerCore.mutate(&next.data!,{pw_command($0,10,Int32(((slot+1)<<16)|choice),WalkerCore.now)})==1 else { throw WalkerError.message(L("Reward could not be stored.")) }
             }
-            next.battleRewardChoice = -1;try disk?.archive(next,reason:"battle-reward");try persist(next);message="Battle reward saved."
+            next.battleRewardChoice = -1;try disk?.archive(next,reason:"battle-reward");try persist(next);message=L("Battle reward saved.")
         } catch { fail(error) }
     }
     var battleRewardName: String { guard let choice=state.battleRewardChoice,choice>=0 else { return "" };return rewardName(item:true,choice:choice) }
@@ -162,7 +162,7 @@ import SwiftUI
     func classicFrame(_ values: [Int32], milliseconds: UInt32) -> [UInt8] {
         var pixels = [UInt8](repeating: 0, count: 6144)
         guard let data = state.data, usable, values.count == 40 else { return pixels }
-        data.withUnsafeBytes { bytes in values.withUnsafeBufferPointer { input in walkerClassicFrame(bytes.bindMemory(to: UInt8.self).baseAddress, input.baseAddress, &pixels, milliseconds) } }
+        data.withUnsafeBytes { bytes in values.withUnsafeBufferPointer { input in walkerClassicFrame(bytes.bindMemory(to: UInt8.self).baseAddress, input.baseAddress, &pixels, milliseconds, companionLanguageIndex()) } }
         return pixels
     }
     func classicSound(_ index: Int) -> Data {
@@ -177,7 +177,7 @@ import SwiftUI
         return wav
     }
     func visit(_ id: String) -> WalkerVisitPlayback? {
-        guard usable, id != selectedProfileID, let other = profileStates[id], canTrackForVisit(other, id), let ownDisk = disk, let peerDisk = profileDisks[id] else { message = "Both Pokemon must be active on this phone and not syncing."; return nil }
+        guard usable, id != selectedProfileID, let other = profileStates[id], canTrackForVisit(other, id), let ownDisk = disk, let peerDisk = profileDisks[id] else { message = L("Both Pokemon must be active on this phone and not syncing."); return nil }
         tick()
         do {
             var own = state
@@ -189,18 +189,18 @@ import SwiftUI
             var reward = WalkerVisitReward(), peerReward = WalkerVisitReward()
             let a = WalkerCore.visit(&own.data!, peer: peer.data!, now: now, reward: &reward)
             let b = WalkerCore.visit(&otherNext.data!, peer: state.data!, now: now, reward: &peerReward)
-            guard a != -1, b != -1 else { message = "These Pokewalkers already met today."; return nil }
-            guard a > 0, b > 0 else { message = "Two different registered Pokewalkers with partners are required."; return nil }
+            guard a != -1, b != -1 else { message = L("These Pokewalkers already met today."); return nil }
+            guard a > 0, b > 0 else { message = L("Two different registered Pokewalkers with partners are required."); return nil }
             try WalkerPairTransaction.commit(root: WalkerDisk().root, first: (selectedProfileID, ownDisk, own), second: (id, peerDisk, otherNext), profiles: Set(profiles.map(\.id)))
             profileStates[selectedProfileID] = own; state = own; profileStates[id] = otherNext
             try ownDisk.archive(own, reason: "connected"); try peerDisk.archive(otherNext, reason: "connected")
-            objectWillChange.send(); message = "The Pokemon played together. Both gifts were saved. Meet again tomorrow."
+            objectWillChange.send(); message = L("The Pokemon played together. Both gifts were saved. Meet again tomorrow.")
             return WalkerVisitPlayback(data: own.data!, reward: reward)
         } catch { blockedProfiles.formUnion(profiles.map(\.id)); storageBlocked = true; fail(error); return nil }
     }
     private func canTrackForVisit(_ value: WalkerJournal, _ id: String) -> Bool { value.data != nil && !value.revoked && !value.returnPending && !value.token.isEmpty && !blockedProfiles.contains(id) }
     func friendItem(_ slot: Int) -> String {
-        guard var data = state.data else { return "Empty" }
+        guard var data = state.data else { return L("Empty") }
         let id = WalkerCore.mutate(&data) { pw_command($0,11,Int32(slot),WalkerCore.now) }
         return WalkerCore.item(Int64(id))
     }
@@ -229,7 +229,7 @@ import SwiftUI
     }
     func setMode(_ mode: Int) {
         guard !busy, !state.returnPending, !storageBlocked else { return }
-        if mode == 2 && !CMPedometer.isStepCountingAvailable() { message = "This iPhone does not provide step history."; return }
+        if mode == 2 && !CMPedometer.isStepCountingAvailable() { message = L("This iPhone does not provide step history."); return }
         tick()
         do {
             var next = state; next.mode = mode; next.motionAnchor = Date(); next.motionCredited = 0; let rate = UInt32(next.rate)
@@ -254,7 +254,7 @@ import SwiftUI
                     if let error { self.fail(error); return }; guard let result else { return }
                     do {
                         let total = result.numberOfSteps.int64Value; let credited = start == oldAnchor ? next.motionCredited : 0
-                        guard total >= credited else { throw WalkerError.message("Motion history changed. No steps were subtracted; pause and restart this profile's step source.") }
+                        guard total >= credited else { throw WalkerError.message(L("Motion history changed. No steps were subtracted; pause and restart this profile's step source.")) }
                         let delta = UInt32(clamping: total - credited)
                         if delta > 0 { _ = WalkerCore.mutate(&next.data!) { pw_steps($0, WalkerCore.now, delta) } }
                         next.motionAnchor = start; next.motionCredited = total; try self.persistProfile(next, id: id)
@@ -264,7 +264,7 @@ import SwiftUI
         }
     }
     @discardableResult func command(_ op: Int32, _ arg: Int32 = 0) -> Int {
-        guard usable else { message = storageBlocked ? "Storage needs attention. Open Settings and Recovery copies." : "Finish syncing before using activities."; return -3 }
+        guard usable else { message = storageBlocked ? L("Storage needs attention. Open Settings and Recovery copies.") : L("Finish syncing before using activities."); return -3 }
         do {
             var next = state
             let parameter: Int32 = op == 2 ? (next.expandedItems == true ? 1 : 0) : arg
@@ -290,11 +290,11 @@ import SwiftUI
         } catch { fail(error); return values }
     }
     func historyTrainer(_ url: URL) -> String {
-        guard let data = try? Data(contentsOf: url), data.count == 65536 else { return "Trainer unavailable" }
+        guard let data = try? Data(contentsOf: url), data.count == 65536 else { return L("Trainer unavailable") }
         return WalkerCore.text(data, 3)
     }
     func rewardName(item: Bool, choice: Int) -> String {
-        guard var copy = state.data else { return item ? "Unknown item" : "Unknown Pokémon" }
+        guard var copy = state.data else { return item ? L("Unknown item") : L("Unknown Pokémon") }
         let id = WalkerCore.mutate(&copy) { pw_command($0, item ? 8 : 9, Int32(choice), WalkerCore.now) }
         return item ? WalkerCore.item(Int64(id)) : WalkerCore.species(Int64(id))
     }
@@ -304,7 +304,7 @@ import SwiftUI
         return Int(WalkerCore.mutate(&copy) { pw_command($0, item ? 7 : 6, Int32(slot), WalkerCore.now) })
     }
     func saveConsole(_ name: String, host: String) {
-        guard ConsoleSync.validIP(host), !busy else { message = "Enter a valid console IPv4 address."; return }
+        guard ConsoleSync.validIP(host), !busy else { message = L("Enter a valid console IPv4 address."); return }
         do {
             var next = state
             next.consoles.removeAll { $0.host == host }
@@ -322,7 +322,7 @@ import SwiftUI
     var histories: [URL] { disk?.histories() ?? [] }
     func deleteHistory(_ url: URL) {
         guard !busy else { return }
-        do { try disk?.deleteHistory(url); objectWillChange.send(); message = "Recovery copy deleted." } catch { fail(error) }
+        do { try disk?.deleteHistory(url); objectWillChange.send(); message = L("Recovery copy deleted.") } catch { fail(error) }
     }
     func deleteActive() {
         guard !busy, let disk, state.data != nil else { return }
@@ -331,19 +331,19 @@ import SwiftUI
             try disk.retire(state, kind: "deleted")
             var next = state; next.data = nil; next.token = ""; next.pendingToken = ""; next.trainerKey = nil; next.mode = 0; next.returnPending = false; next.revoked = false
             try persist(next)
-            message = "Local walker deleted. Recovery copy kept. Use Recover on the console if it is still locked."
+            message = L("Local walker deleted. Recovery copy kept. Use Recover on the console if it is still locked.")
         } catch { storageBlocked = true; fail(error) }
     }
     func sync(returning: Bool, host: String, recovery: Bool = false) async {
-        guard !busy, !storageBlocked, ConsoleSync.validIP(host), state.syncConsent else { message = "Enter the console IP and accept the local-sync disclosure."; return }
-        guard returning ? (active || (recovery && state.data != nil && !state.token.isEmpty)) : !active else { message = returning ? "No Pokémon is available to return." : "Return your current Pokémon before receiving another."; return }
-        if returning,(state.battleRewardChoice ?? -1)>=0 { message="Claim or leave your battle reward before returning.";return }
+        guard !busy, !storageBlocked, ConsoleSync.validIP(host), state.syncConsent else { message = L("Enter the console IP and accept the local-sync disclosure."); return }
+        guard returning ? (active || (recovery && state.data != nil && !state.token.isEmpty)) : !active else { message = returning ? L("No Pokémon is available to return.") : L("Return your current Pokémon before receiving another."); return }
+        if returning,(state.battleRewardChoice ?? -1)>=0 { message=L("Claim or leave your battle reward before returning.");return }
         tick()
         busy = true
         defer { busy = false }
         do {
             guard let disk else { return }
-            if returning, try disk.retired(state.token) { throw WalkerError.message("This phone session was already returned or deleted.") }
+            if returning, try disk.retired(state.token) { throw WalkerError.message(L("This phone session was already returned or deleted.")) }
             try disk.archive(state, reason: returning ? "returning" : "replaced")
             var prepared = state; prepared.host = host
             if prepared.trainerKey == nil, let data = prepared.data { prepared.trainerKey = WalkerCore.text(data, 4) }
@@ -351,7 +351,7 @@ import SwiftUI
             else if prepared.pendingToken.isEmpty { prepared.pendingToken = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
             try persist(prepared)
             let token = returning ? state.token : state.pendingToken
-            message = returning ? "Returning Pokémon…" : "Receiving Pokémon…"
+            message = returning ? L("Returning Pokémon…") : L("Receiving Pokémon…")
             let received: Data
             do { received = try await ConsoleSync.exchange(host: host, token: token, payload: returning ? state.data : nil, trainerKey: state.trainerKey) }
             catch WalkerError.rejected(let status, let detail) {
@@ -368,7 +368,7 @@ import SwiftUI
                 try disk.retire(state, kind: "returned")
                 next.data = nil; next.token = ""; next.pendingToken = ""; next.revoked = false; next.returnPending = false
             } else {
-                guard try !disk.retired(token) else { throw WalkerError.message("This phone session was already retired. Start a fresh handoff.") }
+                guard try !disk.retired(token) else { throw WalkerError.message(L("This phone session was already retired. Start a fresh handoff.")) }
                 next.battleSession=nil;next.battlePeer=nil;next.battlePaid=nil;next.battleDone=nil;next.battleRewarded=nil;next.battleWinner=nil;next.battleRewardChoice=nil
                 next.trainerKey = WalkerCore.text(received, 4)
                 next.data = received; next.token = token; next.pendingToken = ""; next.revoked = false; next.returnPending = false
@@ -378,7 +378,7 @@ import SwiftUI
                 try disk.archive(next, reason: "received")
             }
             try persist(next)
-            message = returning ? "Returned. Console unlocked." : "Received. Console copy is locked."
-        } catch { message = "Sync failed: \(error.localizedDescription) Retry with the same console. Console recovery revokes this session and restores its earlier snapshot." }
+            message = returning ? L("Returned. Console unlocked.") : L("Received. Console copy is locked.")
+        } catch { message = L("Sync failed: {0} Retry with the same console. Console recovery revokes this session and restores its earlier snapshot.", String(describing: error.localizedDescription)) }
     }
 }

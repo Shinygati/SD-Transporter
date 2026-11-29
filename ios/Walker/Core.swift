@@ -12,7 +12,7 @@ struct WalkerVisitPlayback {
         var pixels = [UInt8](repeating: 0, count: 6144)
         var reward = reward
         let ok = data.withUnsafeBytes {
-            walkerVisitFrame($0.bindMemory(to: UInt8.self).baseAddress, &reward, frame, &pixels)
+            walkerVisitFrame($0.bindMemory(to: UInt8.self).baseAddress, &reward, frame, &pixels, companionLanguageIndex())
         }
         return ok != 0 ? pixels : nil
     }
@@ -38,12 +38,13 @@ enum WalkerCore {
         data.withUnsafeBytes { raw in _ = pw_info(raw.bindMemory(to: UInt8.self).baseAddress, &values) }
         return values
     }
-    static func item(_ id: Int64) -> String { String(cString: pw_item(UInt32(clamping: id))) }
-    static func species(_ id: Int64) -> String { String(cString: pw_species(UInt32(clamping: id))) }
+    static func item(_ id: Int64) -> String { String(cString: pw_item(UInt32(clamping: id), companionLanguageIndex())) }
+    static func species(_ id: Int64) -> String { String(cString: pw_species(UInt32(clamping: id), companionLanguageIndex())) }
     static func text(_ data: Data, _ kind: Int32) -> String {
         var output = [CChar](repeating: 0, count: 128)
         data.withUnsafeBytes { pw_text($0.bindMemory(to: UInt8.self).baseAddress, kind, &output) }
-        return String(cString: output)
+        let value = String(cString: output)
+        return kind == 3 ? L(value) : value
     }
     static func crc(_ data: Data) -> String {
         let result = data.withUnsafeBytes { pw_crc($0.bindMemory(to: UInt8.self).baseAddress, UInt32(data.count)) }
@@ -52,20 +53,20 @@ enum WalkerCore {
     static func homeFrame(_ data: Data?,ms: UInt32) -> [UInt8] {
         var pixels=[UInt8](repeating:0,count:6144),state=[Int32](repeating:0,count:40)
         guard let data,data.count==65536 else { return pixels }
-        data.withUnsafeBytes { walkerClassicFrame($0.bindMemory(to:UInt8.self).baseAddress,&state,&pixels,ms) }
+        data.withUnsafeBytes { walkerClassicFrame($0.bindMemory(to:UInt8.self).baseAddress,&state,&pixels,ms,companionLanguageIndex()) }
         return pixels
     }
     static func peerPacket(_ data: Data) throws -> Data {
-        guard data.count==65536 else { throw WalkerError.message("Invalid partner data.") }
+        guard data.count==65536 else { throw WalkerError.message(L("Invalid partner data.")) }
         var packet=[UInt8](repeating:0,count:1688)
         let ok=data.withUnsafeBytes { walkerPeerExport($0.bindMemory(to:UInt8.self).baseAddress,&packet) }
-        guard ok != 0 else { throw WalkerError.message("Partner details are incomplete.") };return Data(packet)
+        guard ok != 0 else { throw WalkerError.message(L("Partner details are incomplete.")) };return Data(packet)
     }
     static func peerData(_ packet: Data) throws -> Data {
-        guard packet.count==1688 else { throw WalkerError.message("Invalid Bluetooth partner data.") }
+        guard packet.count==1688 else { throw WalkerError.message(L("Invalid Bluetooth partner data.")) }
         var bytes=[UInt8](repeating:0,count:65536)
         let ok=packet.withUnsafeBytes { walkerPeerImport($0.bindMemory(to:UInt8.self).baseAddress,1688,&bytes) }
-        guard ok != 0 else { throw WalkerError.message("The other phone sent invalid Pokémon details.") };return Data(bytes)
+        guard ok != 0 else { throw WalkerError.message(L("The other phone sent invalid Pokémon details.")) };return Data(bytes)
     }
     static func peerKey(_ packet: Data) -> String { crc(packet.subdata(in:12..<116)+packet.subdata(in:246..<262)+packet.subdata(in:140..<146)) }
     static func friendlyStart(_ a: Data,_ b: Data,seed: Int32) -> [Int32] {
@@ -79,7 +80,7 @@ enum WalkerCore {
     static func friendlyFrame(_ a: Data,_ b: Data,board: [Int32],side: Int,selected: Int,ms: UInt32) -> [UInt8] {
         var pixels=[UInt8](repeating:0,count:6144)
         guard board.count==24,(0...1).contains(side),(0...3).contains(selected) else { return pixels }
-        a.withUnsafeBytes { aa in b.withUnsafeBytes { bb in board.withUnsafeBufferPointer { state in walkerFriendlyFrame(aa.bindMemory(to:UInt8.self).baseAddress,bb.bindMemory(to:UInt8.self).baseAddress,state.baseAddress,UInt32(side),UInt32(selected),&pixels,ms) } } };return pixels
+        a.withUnsafeBytes { aa in b.withUnsafeBytes { bb in board.withUnsafeBufferPointer { state in walkerFriendlyFrame(aa.bindMemory(to:UInt8.self).baseAddress,bb.bindMemory(to:UInt8.self).baseAddress,state.baseAddress,UInt32(side),UInt32(selected),&pixels,ms,companionLanguageIndex()) } } };return pixels
     }
     static func mutate<T>(_ data: inout Data, _ action: (UnsafeMutablePointer<UInt8>) -> T) -> T {
         precondition(data.count == 65536)
@@ -129,7 +130,7 @@ final class WalkerDisk {
     let root: URL
     let journal: URL
     init(profileID: String = "default") throws {
-        guard profileID == "default" || (profileID.count == 32 && profileID.allSatisfy({ "0123456789abcdef".contains($0) })) else { throw WalkerError.message("Invalid profile identifier.") }
+        guard profileID == "default" || (profileID.count == 32 && profileID.allSatisfy({ "0123456789abcdef".contains($0) })) else { throw WalkerError.message(L("Invalid profile identifier.")) }
         let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("Walker", isDirectory: true)
         root = profileID == "default" ? base : base.appendingPathComponent("profiles", isDirectory: true).appendingPathComponent(profileID, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -141,12 +142,12 @@ final class WalkerDisk {
     func load() throws -> WalkerJournal {
         guard FileManager.default.fileExists(atPath: journal.path) else { return WalkerJournal() }
         let envelope = try JSONDecoder().decode(JournalEnvelope.self, from: Data(contentsOf: journal))
-        guard WalkerCore.crc(envelope.payload) == envelope.crc else { throw WalkerError.message("Saved state failed verification. Existing files were kept for recovery.") }
+        guard WalkerCore.crc(envelope.payload) == envelope.crc else { throw WalkerError.message(L("Saved state failed verification. Existing files were kept for recovery.")) }
         var state = try JSONDecoder().decode(WalkerJournal.self, from: envelope.payload)
-        guard (0...2).contains(state.mode), (1...86400).contains(state.rate), state.data == nil || WalkerCore.walkable(state.data!) else { throw WalkerError.message("Invalid saved walker. Existing files were kept.") }
-        if let key = state.trainerKey, !key.isEmpty, (key.count != 36 || !key.allSatisfy({ "0123456789abcdef".contains($0) })) { throw WalkerError.message("Saved trainer binding is damaged. Existing files were kept.") }
-        if let session=state.battleSession,!session.isEmpty,(session.count != 32 || !session.allSatisfy({ "0123456789abcdef".contains($0) })) { throw WalkerError.message("Saved battle session is damaged.") }
-        if let choice=state.battleRewardChoice,choice < -1 || choice > 0x8218 { throw WalkerError.message("Saved reward is damaged.") }
+        guard (0...2).contains(state.mode), (1...86400).contains(state.rate), state.data == nil || WalkerCore.walkable(state.data!) else { throw WalkerError.message(L("Invalid saved walker. Existing files were kept.")) }
+        if let key = state.trainerKey, !key.isEmpty, (key.count != 36 || !key.allSatisfy({ "0123456789abcdef".contains($0) })) { throw WalkerError.message(L("Saved trainer binding is damaged. Existing files were kept.")) }
+        if let session=state.battleSession,!session.isEmpty,(session.count != 32 || !session.allSatisfy({ "0123456789abcdef".contains($0) })) { throw WalkerError.message(L("Saved battle session is damaged.")) }
+        if let choice=state.battleRewardChoice,choice < -1 || choice > 0x8218 { throw WalkerError.message(L("Saved reward is damaged.")) }
         if !state.token.isEmpty, try retired(state.token) {
             if try retiredKind(state.token) == "deleted" { state.trainerKey = nil }
             state.data = nil; state.token = ""; state.pendingToken = ""; state.mode = 0; state.returnPending = false; state.revoked = false
@@ -162,7 +163,7 @@ final class WalkerDisk {
     func save(_ state: WalkerJournal) throws {
         let bytes = try Self.encoded(state)
         try bytes.write(to: journal, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        guard try Data(contentsOf: journal) == bytes else { throw WalkerError.message("Saved state could not be verified.") }
+        guard try Data(contentsOf: journal) == bytes else { throw WalkerError.message(L("Saved state could not be verified.")) }
     }
     static func recoveryKey(_ data: Data) -> Data {
         let bytes = [UInt8](data); var base = 0xed
@@ -174,7 +175,7 @@ final class WalkerDisk {
     }
     @discardableResult func archive(_ state: WalkerJournal, reason: String) throws -> URL? {
         guard let data = state.data else { return nil }
-        guard data.count == 65536 else { throw WalkerError.message("Invalid recovery size.") }
+        guard data.count == 65536 else { throw WalkerError.message(L("Invalid recovery size.")) }
         let directory = root.appendingPathComponent("recovery", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let id = state.token.count == 32 && state.token.allSatisfy({ $0.isHexDigit }) ? state.token : "local"
@@ -182,7 +183,7 @@ final class WalkerDisk {
         if !FileManager.default.fileExists(atPath: url.path) {
             try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
-        guard try Data(contentsOf: url) == data else { throw WalkerError.message("Recovery copy failed verification. The existing copy was kept.") }
+        guard try Data(contentsOf: url) == data else { throw WalkerError.message(L("Recovery copy failed verification. The existing copy was kept.")) }
         let copies = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .isRegularFileKey]).filter { $0.pathExtension == "walker" && ((try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true) }.sorted {
             let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
             let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
@@ -200,7 +201,7 @@ final class WalkerDisk {
             .filter { $0.pathExtension == "walker" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
     private func receiptURL(_ token: String) throws -> URL {
-        guard token.count == 32, token.allSatisfy({ $0.isHexDigit }) else { throw WalkerError.message("Invalid handoff session.") }
+        guard token.count == 32, token.allSatisfy({ $0.isHexDigit }) else { throw WalkerError.message(L("Invalid handoff session.")) }
         let dir = root.appendingPathComponent("sessions", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent(token + ".retired")
@@ -222,7 +223,7 @@ final class WalkerDisk {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         let record = try JSONDecoder().decode(SessionRetirement.self, from: Data(contentsOf: url))
         let key = Data("\(record.token)|\(record.kind)|\(record.payloadCRC)".utf8)
-        guard record.token == token, ["returned", "deleted"].contains(record.kind), record.checksum == WalkerCore.crc(key) else { throw WalkerError.message("A retired session record is damaged. It remains blocked.") }
+        guard record.token == token, ["returned", "deleted"].contains(record.kind), record.checksum == WalkerCore.crc(key) else { throw WalkerError.message(L("A retired session record is damaged. It remains blocked.")) }
         return record.kind
     }
     func retire(_ state: WalkerJournal, kind: String) throws {
@@ -232,16 +233,16 @@ final class WalkerDisk {
         let record = SessionRetirement(token: state.token, kind: kind, payloadCRC: crc, checksum: WalkerCore.crc(Data("\(state.token)|\(kind)|\(crc)".utf8)))
         let bytes = try JSONEncoder().encode(record)
         if FileManager.default.fileExists(atPath: url.path) {
-            guard try retired(state.token) else { throw WalkerError.message("Could not verify retired session.") }
+            guard try retired(state.token) else { throw WalkerError.message(L("Could not verify retired session.")) }
         } else {
             try bytes.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            guard try Data(contentsOf: url) == bytes else { throw WalkerError.message("Could not preserve retired session.") }
+            guard try Data(contentsOf: url) == bytes else { throw WalkerError.message(L("Could not preserve retired session.")) }
         }
     }
     func deleteHistory(_ url: URL) throws {
         let directory = root.appendingPathComponent("recovery", isDirectory: true).resolvingSymlinksInPath()
         let actual = url.resolvingSymlinksInPath()
-        guard actual.deletingLastPathComponent() == directory, actual.pathExtension == "walker" else { throw WalkerError.message("Only recovery snapshots can be deleted here.") }
+        guard actual.deletingLastPathComponent() == directory, actual.pathExtension == "walker" else { throw WalkerError.message(L("Only recovery snapshots can be deleted here.")) }
         try FileManager.default.removeItem(at: url)
     }
 }
@@ -250,7 +251,7 @@ enum WalkerError: LocalizedError {
     case message(String)
     case rejected(Int, String)
     var errorDescription: String? {
-        switch self { case .message(let s): return s; case .rejected(_, let s): return s }
+        switch self { case .message(let s): return s; case .rejected(_, let s): return L(s) }
     }
 }
 
@@ -262,15 +263,15 @@ private struct ProfileCatalogue: Codable { var selected: String; var entries: [W
 final class WalkerCatalog {
     private let url: URL
     var selected = "default"
-    var entries = [WalkerProfile(id: "default", name: "Walker 1")]
+    var entries = [WalkerProfile(id: "default", name: L("Walker 1"))]
     init() throws {
         url = try WalkerDisk().root.appendingPathComponent("profiles.json")
         if FileManager.default.fileExists(atPath: url.path) {
             let record = try JSONDecoder().decode(JournalEnvelope.self, from: Data(contentsOf: url))
-            guard WalkerCore.crc(record.payload) == record.crc else { throw WalkerError.message("Profile catalogue failed verification.") }
+            guard WalkerCore.crc(record.payload) == record.crc else { throw WalkerError.message(L("Profile catalogue failed verification.")) }
             let list = try JSONDecoder().decode(ProfileCatalogue.self, from: record.payload)
             let ids = list.entries.map(\.id)
-            guard !ids.isEmpty, ids.count <= 128, Set(ids).count == ids.count, ids.contains(list.selected), ids.allSatisfy({ $0 == "default" || ($0.count == 32 && $0.allSatisfy { "0123456789abcdef".contains($0) }) }), list.entries.allSatisfy({ !$0.name.isEmpty && $0.name.count <= 100 }) else { throw WalkerError.message("Invalid profile catalogue. Existing files were kept.") }
+            guard !ids.isEmpty, ids.count <= 128, Set(ids).count == ids.count, ids.contains(list.selected), ids.allSatisfy({ $0 == "default" || ($0.count == 32 && $0.allSatisfy { "0123456789abcdef".contains($0) }) }), list.entries.allSatisfy({ !$0.name.isEmpty && $0.name.count <= 100 }) else { throw WalkerError.message(L("Invalid profile catalogue. Existing files were kept.")) }
             selected = list.selected; entries = list.entries
         }
     }
@@ -278,24 +279,24 @@ final class WalkerCatalog {
         let payload = try JSONEncoder().encode(ProfileCatalogue(selected: selected, entries: entries))
         let bytes = try JSONEncoder().encode(JournalEnvelope(payload: payload, crc: WalkerCore.crc(payload)))
         try bytes.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        guard try Data(contentsOf: url) == bytes else { throw WalkerError.message("Profile catalogue was not saved.") }
+        guard try Data(contentsOf: url) == bytes else { throw WalkerError.message(L("Profile catalogue was not saved.")) }
     }
     func create(_ name: String) throws -> String {
-        guard entries.count < 128 else { throw WalkerError.message("Profile limit reached.") }
+        guard entries.count < 128 else { throw WalkerError.message(L("Profile limit reached.")) }
         let id = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard value.count <= 100 else { throw WalkerError.message("Profile name is too long.") }
+        guard value.count <= 100 else { throw WalkerError.message(L("Profile name is too long.")) }
         let old = selected
-        entries.append(WalkerProfile(id: id, name: value.isEmpty ? "Walker \(entries.count + 1)" : value)); selected = id
+        entries.append(WalkerProfile(id: id, name: value.isEmpty ? L("Walker {0}", String(describing: entries.count + 1)) : value)); selected = id
         do { try save() } catch { entries.removeLast(); selected = old; throw error }; return id
     }
     func select(_ id: String) throws {
-        guard entries.contains(where: { $0.id == id }) else { throw WalkerError.message("Unknown profile.") }
+        guard entries.contains(where: { $0.id == id }) else { throw WalkerError.message(L("Unknown profile.")) }
         let old = selected; selected = id; do { try save() } catch { selected = old; throw error }
     }
     func rename(_ name: String) throws {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty, value.count <= 100, let index = entries.firstIndex(where: { $0.id == selected }) else { throw WalkerError.message("Enter a profile name (1-100 characters).") }
+        guard !value.isEmpty, value.count <= 100, let index = entries.firstIndex(where: { $0.id == selected }) else { throw WalkerError.message(L("Enter a profile name (1-100 characters).")) }
         let old = entries[index].name; entries[index].name = value
         do { try save() } catch { entries[index].name = old; throw error }
     }
@@ -310,7 +311,7 @@ enum WalkerPairTransaction {
     private static func url(_ root: URL) -> URL { root.appendingPathComponent("profile-connection.json") }
     private static func write(_ bytes: Data, to target: URL) throws {
         try bytes.write(to: target, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        guard try Data(contentsOf: target) == bytes else { throw WalkerError.message("Connection save could not be verified.") }
+        guard try Data(contentsOf: target) == bytes else { throw WalkerError.message(L("Connection save could not be verified.")) }
     }
     private static func encoded(_ plan: PairPlan) throws -> Data {
         let payload = try JSONEncoder().encode(plan)
@@ -320,18 +321,18 @@ enum WalkerPairTransaction {
         let file = url(root)
         guard FileManager.default.fileExists(atPath: file.path) else { return }
         let bytes = try Data(contentsOf: file)
-        guard bytes.count < 900000 else { throw WalkerError.message("Connection journal is too large.") }
+        guard bytes.count < 900000 else { throw WalkerError.message(L("Connection journal is too large.")) }
         let envelope = try JSONDecoder().decode(JournalEnvelope.self, from: bytes)
-        guard WalkerCore.crc(envelope.payload) == envelope.crc else { throw WalkerError.message("Connection journal checksum failed.") }
+        guard WalkerCore.crc(envelope.payload) == envelope.crc else { throw WalkerError.message(L("Connection journal checksum failed.")) }
         let plan = try JSONDecoder().decode(PairPlan.self, from: envelope.payload)
         if plan.entries.isEmpty { return }
-        guard plan.entries.count == 2, plan.entries[0].id != plan.entries[1].id else { throw WalkerError.message("Invalid connection targets.") }
+        guard plan.entries.count == 2, plan.entries[0].id != plan.entries[1].id else { throw WalkerError.message(L("Invalid connection targets.")) }
         var targets: [(URL, Data)] = []
         for entry in plan.entries {
-            guard profiles.contains(entry.id) else { throw WalkerError.message("Connection profile is unavailable.") }
+            guard profiles.contains(entry.id) else { throw WalkerError.message(L("Connection profile is unavailable.")) }
             let disk = try WalkerDisk(profileID: entry.id)
             let current = try Data(contentsOf: disk.journal)
-            guard current == entry.before || current == entry.after else { throw WalkerError.message("Profile changed during an interrupted connection. All copies were preserved.") }
+            guard current == entry.before || current == entry.after else { throw WalkerError.message(L("Profile changed during an interrupted connection. All copies were preserved.")) }
             targets.append((disk.journal, entry.after))
         }
         for (target, after) in targets { try write(after, to: target) }

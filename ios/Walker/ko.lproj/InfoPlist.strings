@@ -1,0 +1,3 @@
+"NSLocalNetworkUsageDescription" = "같은 Wi-Fi 네트워크에 있는 선택한 DS 또는 3DS 본체와 포켓워커를 동기화합니다.";
+"NSBluetoothAlwaysUsageDescription" = "근처 휴대전화와 연결하여 포켓워커 방문과 친선 배틀을 합니다.";
+"NSMotionUsageDescription" = "iPhone 걸음 기록을 사용하여 가상 포켓워커를 진행합니다. 걸음 수는 포켓워커를 본체로 돌려보낼 때까지 iPhone에 저장됩니다.";

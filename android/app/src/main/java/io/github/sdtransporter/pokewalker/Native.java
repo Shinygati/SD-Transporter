@@ -7,9 +7,15 @@ final class Native {
     static native boolean walkable(byte[] ee);
     /** Repairs mirrored records in place; false if the walker must not be saved. */
     static native boolean check(byte[] ee);
-    static native String text(byte[] ee,int kind);
-    static native String species(int id);
-    static native String item(int id);
+    private static native String walkerText(byte[] ee,int kind);
+    static String text(byte[] ee,int kind) {
+        String value = walkerText(ee,kind);
+        return kind == 3 ? CompanionLanguage.get(value) : value;
+    }
+    private static native String speciesLocalized(int id, int language);
+    static String species(int id) { return speciesLocalized(id, CompanionLanguage.selectedIndex()); }
+    private static native String itemLocalized(int id, int language);
+    static String item(int id) { return itemLocalized(id, CompanionLanguage.selectedIndex()); }
     static native int resume(byte[] ee,long now,int rate);
     static native int timer(byte[] ee,long now,int rate);
     static native int physical(byte[] ee,long now,long steps);
@@ -21,13 +27,23 @@ final class Native {
     static native byte[] peerImport(byte[] packet);
     static native int[] friendlyStart(byte[] a,byte[] b,int seed);
     static native boolean friendlyTurn(byte[] a,byte[] b,int[] board,int choiceA,int choiceB);
-    static native byte[] friendlyFrame(byte[] a,byte[] b,int[] board,int side,int selected,long ms);
-    static native String moveName(int id);
+    private static native byte[] friendlyFrameLocalized(byte[] a,byte[] b,int[] board,int side,int selected,long ms, int language);
+    static byte[] friendlyFrame(byte[] a,byte[] b,int[] board,int side,int selected,long ms) {
+        return friendlyFrameLocalized(a, b, board, side, selected, ms, CompanionLanguage.selectedIndex());
+    }
+    private static native String moveNameLocalized(int id, int language);
+    static String moveName(int id) { return moveNameLocalized(id, CompanionLanguage.selectedIndex()); }
     static native int[] menuIcon(int kind);
     static native int visit(byte[] own,byte[] peer,long now,int[] details);
-    static native byte[] visitFrame(byte[] own,int[] details,int frame);
+    private static native byte[] visitFrameLocalized(byte[] own,int[] details,int frame, int language);
+    static byte[] visitFrame(byte[] own,int[] details,int frame) {
+        return visitFrameLocalized(own, details, frame, CompanionLanguage.selectedIndex());
+    }
     static native void classicInput(byte[] data,int[] state,int button,long now,long ms,boolean expanded);
-    static native byte[] classicFrame(byte[] data,int[] state,long ms);
+    private static native byte[] classicFrameLocalized(byte[] data,int[] state,long ms, int language);
+    static byte[] classicFrame(byte[] data,int[] state,long ms) {
+        return classicFrameLocalized(data, state, ms, CompanionLanguage.selectedIndex());
+    }
     static native short[] classicSound(byte[] data,int score);
     private Native() {}
 }

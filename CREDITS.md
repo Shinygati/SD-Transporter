@@ -106,3 +106,15 @@ existing image and hardware-design rights remain with their respective owners.
 ## Retail HGSS cartridge launcher
 
 The launcher builds on DS-Homebrew’s TWiLight Menu++ Slot-1 launcher and includes NitroHax work by Michael “Chishm” Chisholm and loader contributions credited to Darkain and yellow wood goblin. The resident SD driver derives from Normmatt’s driver. See the [cartridge launcher notes](TWiLightMenu-27.25.1/slot1launch/README-CARTRIDGE.md) and the original source notices for details.
+
+## Companion text and fonts
+
+The companion’s HGSS character-code mapping was cross-checked against the
+[pret/pokeheartgold character map](https://github.com/pret/pokeheartgold/blob/master/tools/msgenc/charmap.txt).
+Console Unicode glyphs are an extracted subset of GNU Unifont 18.0.01 by
+Paul Hardy and the GNU Unifont contributors, distributed under GPL-2.0-or-later.
+The subset stores the upstream bitmap rows in code-point order. See
+[GNU Unifont](https://unifoundry.com/unifont/index.html) and
+[the Unifont license](shared/UNIFONT-LICENSE.txt).
+
+Localized Pokémon, item, and move names use the [PokeAPI data tables](https://github.com/PokeAPI/pokeapi/tree/master/data/v2/csv).

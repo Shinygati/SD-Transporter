@@ -43,7 +43,7 @@ struct WalkerLCDShell: View {
                                     })
                                     .accessibilityAddTraits(.isButton)
                                     .accessibilityAction { onPress(button) }
-                                    .accessibilityAction(named:Text("Back to main LCD")) { onCentreHold() }
+                                    .accessibilityAction(named:Text(L("Back to main LCD"))) { onCentreHold() }
                             } else {
                                 Button { onPress(button) } label: { Circle().fill(Color.clear).frame(width:44,height:44).contentShape(Circle()) }
                                     .buttonStyle(.plain)
@@ -76,10 +76,10 @@ struct WalkerDetailsView: View {
     var body: some View {
         if model.state.data != nil && !model.state.revoked && !model.state.returnPending {
             VStack(alignment:.leading,spacing:5) {
-                Text("Course: \(model.text(2))")
-                Text("\(model.info[3]) steps · \(model.info[5]) watts")
-                Text("Items: \(names(item:true).isEmpty ? "None":names(item:true))")
-                Text("Caught: \(names(item:false).isEmpty ? "None":names(item:false))")
+                Text(L("Course: {0}", String(describing: model.text(2))))
+                Text(L("{0} steps · {1} watts", String(model.info[3]), String(model.info[5])))
+                Text(L("Items: {0}", String(describing: names(item:true).isEmpty ? L("None"):names(item:true))))
+                Text(L("Caught: {0}", String(describing: names(item:false).isEmpty ? L("None"):names(item:false))))
             }.font(.callout).foregroundStyle(WalkerTheme.mint).frame(maxWidth:.infinity,alignment:.leading)
         }
     }

@@ -10,7 +10,7 @@ final class PeerFrames {
     private int id=-1,count,next,used,last=-1;private final byte[] buffer=new byte[LIMIT+10];
     static int u16(byte[] p,int n){return (p[n]&255)*256+(p[n+1]&255);}
     static ArrayList<byte[]> encode(int id,byte[] payload)throws IOException{
-        if(payload.length<1||payload.length>LIMIT)throw new IOException("Bluetooth message is too large");
+        if(payload.length<1||payload.length>LIMIT)throw new IOException(CompanionLanguage.get("Bluetooth message is too large"));
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();DataOutputStream out=new DataOutputStream(bytes);
         out.writeInt(0x50575031);out.writeShort(payload.length);CRC32 crc=new CRC32();crc.update(payload);out.writeInt((int)crc.getValue());out.write(payload);byte[] all=bytes.toByteArray();
         int count=(all.length+12)/13;ArrayList<byte[]> packets=new ArrayList<>();
@@ -18,19 +18,19 @@ final class PeerFrames {
         return packets;
     }
     byte[] accept(byte[] packet)throws IOException{
-        if(packet.length<8||packet.length>20)throw new IOException("Invalid Bluetooth fragment");
+        if(packet.length<8||packet.length>20)throw new IOException(CompanionLanguage.get("Invalid Bluetooth fragment"));
         int message=u16(packet,0),index=u16(packet,2),total=u16(packet,4),length=packet[6]&255;
-        if(length!=packet.length-7||total<1||total>(LIMIT+22)/13||index>=total||(index+1<total&&length!=13))throw new IOException("Invalid Bluetooth fragment size");
+        if(length!=packet.length-7||total<1||total>(LIMIT+22)/13||index>=total||(index+1<total&&length!=13))throw new IOException(CompanionLanguage.get("Invalid Bluetooth fragment size"));
         if(message==last)return null;
-        if(next==0){if(index!=0)throw new IOException("Bluetooth message starts in the middle");id=message;count=total;used=0;}
-        if(message!=id||total!=count)throw new IOException("Bluetooth message changed during transfer");
-        if(index<next){int at=index*13;if(at+length>used)throw new IOException("Invalid duplicate Bluetooth fragment");for(int n=0;n<length;n++)if(buffer[at+n]!=packet[7+n])throw new IOException("Bluetooth retry differs");return null;}
-        if(index!=next||used+length>buffer.length)throw new IOException("Bluetooth fragment is out of order");
+        if(next==0){if(index!=0)throw new IOException(CompanionLanguage.get("Bluetooth message starts in the middle"));id=message;count=total;used=0;}
+        if(message!=id||total!=count)throw new IOException(CompanionLanguage.get("Bluetooth message changed during transfer"));
+        if(index<next){int at=index*13;if(at+length>used)throw new IOException(CompanionLanguage.get("Invalid duplicate Bluetooth fragment"));for(int n=0;n<length;n++)if(buffer[at+n]!=packet[7+n])throw new IOException(CompanionLanguage.get("Bluetooth retry differs"));return null;}
+        if(index!=next||used+length>buffer.length)throw new IOException(CompanionLanguage.get("Bluetooth fragment is out of order"));
         System.arraycopy(packet,7,buffer,used,length);used+=length;next++;
         if(next<count)return null;
-        if(used<11||buffer[0]!='P'||buffer[1]!='W'||buffer[2]!='P'||buffer[3]!='1'||u16(buffer,4)!=used-10)throw new IOException("Incomplete Bluetooth message");
+        if(used<11||buffer[0]!='P'||buffer[1]!='W'||buffer[2]!='P'||buffer[3]!='1'||u16(buffer,4)!=used-10)throw new IOException(CompanionLanguage.get("Incomplete Bluetooth message"));
         long expected=0;for(int n=6;n<10;n++)expected=(expected<<8)|(buffer[n]&255);CRC32 crc=new CRC32();crc.update(buffer,10,used-10);
-        if(crc.getValue()!=expected)throw new IOException("Bluetooth message checksum failed");
+        if(crc.getValue()!=expected)throw new IOException(CompanionLanguage.get("Bluetooth message checksum failed"));
         byte[] result=Arrays.copyOfRange(buffer,10,used);last=id;next=count=used=0;return result;
     }
 }

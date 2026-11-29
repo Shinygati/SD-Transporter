@@ -1,0 +1,3 @@
+"NSLocalNetworkUsageDescription" = "同じWi-Fiネットワークにある選択したDSまたは3DS本体とポケウォーカーを同期します。";
+"NSBluetoothAlwaysUsageDescription" = "近くのスマートフォンと接続し、ポケウォーカーでおでかけや親善バトルを行います。";
+"NSMotionUsageDescription" = "iPhoneの歩数履歴を使って仮想ポケウォーカーを進めます。歩数はポケウォーカーを本体に戻すまでiPhoneに保存されます。";

@@ -1,3 +1,4 @@
+#include "ui.h"
 /* Format facts cross-checked against pret/pokeheartgold save.h/pokewalker.h
  * and PKHeX SAV4HGSS/SAV4. No game/save data is bundled. GPL-3.0-or-later. */
 #include "hgss_courses.h"

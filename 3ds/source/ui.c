@@ -1,6 +1,13 @@
 /* 3DS interface. GPL-3.0-or-later. Game sprites are read from the user's
  * EEPROM at runtime. See CREDITS.md for the Pokéwalker shell artwork. */
 #include "ui.h"
+#include "../../shared/companion_game_names.h"
+#include "../../shared/companion_language.h"
+#include "../../shared/companion_font.h"
+static int language;
+static const char *uiSpecies(unsigned id) { return companionSpecies(id, language); }
+static const char *uiItem(unsigned id) { return companionItem(id, language); }
+const char *uiLocal(const char *text) { return companionText(language, text); }
 #include "species.h"
 #include "../../shared/walker_shell.h"
 #include <math.h>
@@ -69,7 +76,33 @@ static void triangle(float x, float y, float w, float h, uint32_t c) {
 /* Bottom-screen text has a readable minimum size. Measure and wrap/clip
  * content instead of shrinking whole sentences into a few pixels. */
 static int bottomText;
+static float bitmapWidth(const char *text) {
+    float width = 0;
+    while (*text) {
+        const uint8_t *glyph = companionGlyph(companionNextGlyph(&text));
+        width += glyph && glyph[0] == 16 ? 12 : 8;
+    }
+    return width;
+}
+static void bitmapLabel(const char *text, float x, float y, uint32_t color) {
+    while (*text) {
+        const uint8_t *glyph = companionGlyph(companionNextGlyph(&text));
+        if (!glyph) glyph = companionGlyph('?');
+        unsigned width = glyph[0] == 16 ? 12 : 8;
+        for (unsigned row = 0; row < 12; row++) {
+            unsigned bits = companionGlyphRow(glyph, row);
+            for (unsigned col = 0; col < width;) {
+                if (!(bits & (1u << col))) { col++; continue; }
+                unsigned start = col++;
+                while (col < width && (bits & (1u << col))) col++;
+                rect(x + start, y + row, col - start, 1, color);
+            }
+        }
+        x += width;
+    }
+}
 static float textWidth(const char *str, float scale) {
+    if (companionWideText(str)) return bitmapWidth(str);
     C2D_Text text;
     float width;
     C2D_TextBufClear(measurebuf);
@@ -86,6 +119,7 @@ static unsigned previousGlyph(const char *str, unsigned length) {
     return length;
 }
 static void label(float x, float y, float scale, uint32_t c, const char *str, float maxwidth) {
+    str = companionText(language,str);
     char fitted[512];
     {
         float minimum = bottomText ? .55f : .5f;
@@ -101,6 +135,10 @@ static void label(float x, float y, float scale, uint32_t c, const char *str, fl
         }
         str = fitted;
     }
+    if (companionWideText(str)) {
+        bitmapLabel(str, x, y + 1, c);
+        return;
+    }
     C2D_Text t;
     C2D_TextParse(&t, textbuf, str);
     C2D_TextOptimize(&t);
@@ -111,6 +149,7 @@ static void label(float x, float y, float scale, uint32_t c, const char *str, fl
 }
 static void paragraph(float x, float y, float scale, uint32_t color, const char *text, float width,
                       unsigned lines, float spacing) {
+    text = companionText(language,text);
     char line[512];
     if (bottomText && scale < .55f)
         scale = .55f;
@@ -154,7 +193,7 @@ static void fmt(float x, float y, float scale, uint32_t c, float width, const ch
     char text[200];
     va_list a;
     va_start(a, f);
-    vsnprintf(text, sizeof(text), f, a);
+    vsnprintf(text, sizeof(text), companionText(language,f), a);
     va_end(a);
     label(x, y, scale, c, text, width);
 }
@@ -306,6 +345,7 @@ void uiEnd(void) {
     C3D_FrameEnd(0);
 }
 void uiTop(const UIState *s) {
+  language = s->language;
     bottomText = 0;
     background(400, s->frame);
     label(23, 12, .7f, INK, "3DS Pokewalker", 352);
@@ -332,7 +372,7 @@ void uiTop(const UIState *s) {
         label(214,91,.55f,INK,s->info.registered&&s->info.trainer[0]?s->info.trainer:"Unavailable",165);
         if(s->info.registered)fmt(214,124,.48f,GOLD,165,"ID %05lu",(unsigned long)s->info.trainerId);
         else label(214,124,.44f,GOLD,"ID unavailable",165);
-        label(214,158,.46f,INK,s->info.hasPokemon?speciesName(s->info.species):"No companion",165);
+        label(214,158,.46f,INK,s->info.hasPokemon?uiSpecies(s->info.species):"No companion",165);
         label(24,216,.4f,MUTED,s->filename,350);return;
     }
     infoTop(s);
@@ -341,7 +381,7 @@ void uiTop(const UIState *s) {
     if (s->screen == UI_BATTLE) {
         roundbox(211, 57, 170, 116, 10, PANEL);
         fmt(224, 66, .55f, INK, 145, "%s",
-            speciesName(walkerRoutePokemonId(s->ee, s->battle.encounter)));
+            uiSpecies(walkerRoutePokemonId(s->ee, s->battle.encounter)));
         label(225, 94, .3f, MUTED, "WILD", 60);
         label(225, 132, .3f, MUTED, "PARTNER", 80);
         for (int i = 0; i < 4; i++) {
@@ -369,6 +409,7 @@ static void tile(float x, float y, float w, float h, const char *a, const char *
     label(x + 19, y + 25, .55f, INK, b, w - 25);
 }
 void uiBottom(const UIState *s) {
+  language = s->language;
     bottomText = 1;
     background(320, s->frame);
     if (s->saving) {
@@ -568,7 +609,7 @@ void uiBottom(const UIState *s) {
         int replace=s->screen==UI_REPLACE;
         for(int i=0;i<3;i++) {
             unsigned id=replace&&s->replaceKind?walkerItemId(s->ee,i):walkerPokemonId(s->ee,i);
-            const char *name=replace&&s->replaceKind?itemName(id):(id&&id!=65535?speciesName(id):"Empty");
+            const char *name=replace&&s->replaceKind?uiItem(id):(id&&id!=65535?uiSpecies(id):"Empty");
             int y=replace?48+i*44:42+i*26;
             roundbox(12,y,296,replace?38:24,6,replace&&s->selection==i?RGB(34,87,86):PANEL);
             label(22,y+3,.55f,INK,name,replace?270:205);
@@ -579,30 +620,32 @@ void uiBottom(const UIState *s) {
             for(int i=0;i<3;i++) {
                 int y=134+i*26;
                 roundbox(12,y,296,24,6,PANEL);
-                label(22,y+3,.55f,INK,itemName(walkerItemId(s->ee,i)),210);
+                label(22,y+3,.55f,INK,uiItem(walkerItemId(s->ee,i)),210);
                 label(260,y+5,.4f,GOLD,"Item",38);
             }
         } else status(s);
     } else if (s->screen == UI_CARD) {
         fmt(20, 52, .53f, INK, 280, "Trainer  %s",
             s->info.trainer[0] ? s->info.trainer : "Not registered");
-        if(s->info.hasPokemon) fmt(20, 85, .55f, INK, 280, "%s · Lv %u", speciesName(s->info.species), s->info.level);
+        if(s->info.hasPokemon) fmt(20, 85, .55f, INK, 280, "%s · Lv %u", uiSpecies(s->info.species), s->info.level);
         else label(20,85,.55f,INK,"No partner · send a Pokémon from HGSS",280);
         fmt(20, 112, .43f, MUTED, 280, "Bond  %u / 255", s->info.friendship);
         fmt(20, 139, .43f, MUTED, 280, "%u Pokémon   ·   %u items packed", s->info.pokemonCount,
             s->info.itemCount);
         fmt(20, 167, .55f, TEAL, 280, "Lifetime: %lu steps", (unsigned long)s->info.totalSteps);
     } else if (s->screen == UI_SETTINGS) {
-        const char *labels[] = {"Time-based", "Pedometer", "Step rate", "Phone sync"};
-        for (int n = 0; n < 4; n++) {
-            roundbox(12, 40 + n * 39, 296, 33, 6, s->selection == n ? RGB(34, 87, 86) : PANEL);
-            label(22, 47 + n * 39, .55f, INK, labels[n], 170);
-            if (n == 3)
-                label(224, 47 + n * 39, .55f, TEAL, "Open", 74);
+        const char *labels[] = {"Time-based", "Pedometer", "Step rate", "Phone sync", "Language"};
+        for (int n = 0; n < 5; n++) {
+            roundbox(12, 40 + n * 30, 296, 27, 6, s->selection == n ? RGB(34, 87, 86) : PANEL);
+            label(22, 47 + n * 30, .55f, INK, labels[n], 170);
+            if (n == 4)
+                label(210,47+n*30,.55f,TEAL,companionLanguageName(language),88);
+            else if (n == 3)
+                label(224, 47 + n * 30, .55f, TEAL, "Open", 74);
             else if (n == 2)
-                fmt(218, 47 + n * 39, .55f, TEAL, 82, "%us", s->secondsPerStep);
+                fmt(218, 47 + n * 30, .55f, TEAL, 82, "%us", s->secondsPerStep);
             else
-                label(224, 47 + n * 39, .55f, TEAL,
+                label(224, 47 + n * 30, .55f, TEAL,
                       n == 0                ? (s->walkingEnabled ? "On" : "Off")
                       : !s->sensorAvailable ? "N/A"
                       : s->sensorEnabled    ? "On"

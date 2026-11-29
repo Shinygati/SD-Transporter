@@ -54,7 +54,9 @@ typedef struct {
     const uint8_t *classicPixels;
     unsigned classicRevision;
     int classicContrast;
+    int language;
 } UIState;
+const char *uiLocal(const char *text);
 int uiInit(void);
 void uiExit(void);
 void uiBegin(int bottom);

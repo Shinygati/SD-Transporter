@@ -1,0 +1,3 @@
+"NSLocalNetworkUsageDescription" = "Synchronise ton Pokéwalker avec la console DS ou 3DS sélectionnée sur le même réseau Wi-Fi.";
+"NSBluetoothAlwaysUsageDescription" = "Connecte un téléphone à proximité pour des visites et des combats amicaux avec le Pokéwalker.";
+"NSMotionUsageDescription" = "Utilise l’historique des pas de ton iPhone pour faire avancer ton Pokéwalker virtuel. Les pas restent sur le téléphone jusqu’au retour du Pokéwalker sur la console.";

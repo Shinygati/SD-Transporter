@@ -4,6 +4,7 @@
  * Time stepping, offline event replay and PW3D metadata are app extensions.
  */
 #include "walkerfile.h"
+#include "../../shared/hgss_text.h"
 #include <string.h>
 #define ID1 0xed
 #define ID2 0x1ed
@@ -86,20 +87,6 @@ void walkerClearEncounter(uint8_t *ee) {
     setmeta(ee, M_PENDING, 0);
     commitmeta(ee);
 }
-static void text(const uint8_t *p, unsigned n, char *out) {
-    unsigned j = 0;
-    for (unsigned i = 0; i < n; i++) {
-        unsigned c = le16(p + i * 2);
-        if (!c || c == 0xffff)
-            break;
-        out[j++] = c >= 0x121 && c <= 0x12a   ? '0' + c - 0x121
-                   : c >= 0x12b && c <= 0x144 ? 'A' + c - 0x12b
-                   : c >= 0x145 && c <= 0x15e ? 'a' + c - 0x145
-                   : c == 0x1de               ? ' '
-                                              : '?';
-    }
-    out[j] = 0;
-}
 unsigned walkerPokemonId(const uint8_t *ee, unsigned slot) {
     return slot < 3 ? le16(ee + WALKER_POKEMON + slot * 16) : 0;
 }
@@ -137,7 +124,7 @@ int walkerRead(const uint8_t *ee, WalkerInfo *i) {
         return 0;
     i->registered = id[0x5b] & 1;
     i->hasPokemon = (id[0x5b] & 2) != 0;
-    text(id + 0x48, 8, i->trainer);
+    hgssDecodeText(id + 0x48, 8, i->trainer);
     i->trainerId = le16(id + 12);
     i->totalSteps = be32(hd);
     i->elapsedHours = be32(hd + 4);
@@ -149,11 +136,11 @@ int walkerRead(const uint8_t *ee, WalkerInfo *i) {
         const uint8_t *r = ee + WALKER_ROUTE;
         i->species = le16(r);
         i->level = r[12];
-        text(r + 16, 11, i->nickname);
+        hgssDecodeText(r + 16, 11, i->nickname);
     }
     if (!validSpecies(i->species))
         i->hasPokemon = 0;
-    text(ee + WALKER_ROUTE + 0x28, 21, i->route);
+    hgssDecodeText(ee + WALKER_ROUTE + 0x28, 21, i->route);
     i->friendship = ee[WALKER_ROUTE + 0x26];
     const uint8_t *c = ee + CLOCK;
     i->hasClock = c[0] == 'P' && c[1] == 'T';
